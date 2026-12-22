@@ -24,15 +24,20 @@ case "$(uname -s)" in
 esac
 
 # 1. The engine: the pinned Kestrel, with this port's changes. The marker is written last, so a download that was cut
-# short is noticed.
+# short is noticed, and names the changes it was set up with, so an update that brings new ones is noticed too.
 ready="$root/KestrelEngine/.ev-override-ready"
+changes="$(cat "$root"/engine-patches/{BASE.txt,kestrel-engine.patch,graphite.patch} | git hash-object --stdin)"
+if [ -f "$ready" ] && [ "$(cat "$ready")" != "$changes" ]; then
+    echo "The engine has changed since you last built. Delete the KestrelEngine folder and run this again." >&2
+    exit 1
+fi
 if [ ! -f "$ready" ]; then
     if [ -d "$root/KestrelEngine" ]; then
         echo "KestrelEngine is there but was not finished. Delete that folder and run this again." >&2
         exit 1
     fi
     bash "$root/engine-patches/apply.sh"
-    echo "Set up by build.sh." > "$ready"
+    echo "$changes" > "$ready"
 fi
 options=(--config Release --build-dir "$release")
 [ $test -eq 1 ] || options+=(--skip-tests)

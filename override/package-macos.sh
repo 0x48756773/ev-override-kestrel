@@ -134,6 +134,15 @@ if [ $engine_only -eq 0 ]; then
         || fail "game core compilation failed"
 fi
 
+# The engine is linked with a search path in the build folder, which it does not need: it would show whose computer it was
+# built on. Nothing else may name the home folder either.
+otool -l "$app/Contents/MacOS/Kestrel" | sed -n '/LC_RPATH/,/path /s/^ *path \(.*\) (offset [0-9]*)$/\1/p' | while IFS= read -r path; do
+    install_name_tool -delete_rpath "$path" "$app/Contents/MacOS/Kestrel" 2> /dev/null || fail "could not remove the search path $path"
+done
+for program in "$app/Contents/MacOS/Kestrel" "$app/Contents/MacOS/EV Override"; do
+    if LC_ALL=C grep -aqF "$HOME/" "$program"; then fail "$program names your home folder, $HOME"; fi
+done
+
 # Self-contained: everything it loads must come with macOS, and run on macOS 11, the first for Apple Silicon.
 for program in "$app/Contents/MacOS/Kestrel" "$app/Contents/MacOS/EV Override"; do
     [ "$(lipo -archs "$program")" = arm64 ] || fail "$program is not arm64 alone: $(lipo -archs "$program")"

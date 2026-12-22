@@ -166,6 +166,18 @@ function MainScreenCheck.new(c)
         -- The dialog must draw above the Main Screen, which is added after it (a player-found bug).
         assert(c.prefsOnTop(), "The preferences opened beneath the Main Screen")
         request("prefs-capture", nil, nil, "clicks 0")
+        -- The Volume bars play a preview here as well as in flight (a player-found crash).
+        local function clickPrefs(name, item, xOffset)
+            local view = c.prefs().view
+            local frame = assert(view.itemFrames[item], "No preferences item " .. item)
+            request(name, view.left + frame.x + (xOffset or frame.width / 2), view.top + frame.y + frame.height / 2)
+        end
+        clickPrefs("prefs-display", "tab:display")
+        waitFor(function() return c.prefs().view.tab == "display" end, "the Display & Sound tab")
+        local bar = c.prefs().draft.volume == 4 and 5 or 4
+        clickPrefs("prefs-volume", "volume", bar * 18 + 7)
+        waitFor(function() return c.prefs().draft.volume == bar end, "the new volume")
+        waitFor(function() return c.prefs().preview.playingCount > 0 end, "the volume preview")
         request("prefs-close", nil, nil, "key Escape")
         waitFor(ready, "the preferences to close")
         -- M: the Mod Manager; Escape closes it.
@@ -189,6 +201,10 @@ function MainScreenCheck.new(c)
         assert(mods().notice == "Beta test can't be used with Alpha test: both change text list 20000.", mods().notice)
         assert(#mods().order == 1 and #mods().shown == 3)
         request("mods-capture", nil, nil, "clicks 0")
+        request("mods-folder", c.mods().x + c.mods().width - 74, c.mods().y + 18)
+        waitFor(c.folderOpened, "Open Mods Folder")
+        waitFor(function() return (mods().notice or ""):find("open in another window", 1, true) end, "word of the Mods folder")
+        request("mods-folder-capture", nil, nil, "clicks 0")
         request("mods-filter", nil, nil, "key Tab")
         waitFor(function() return mods().filter == "on" and #mods().shown == 1 end, "the switched-on filter")
         request("mods-close", nil, nil, "key Enter")

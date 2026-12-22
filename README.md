@@ -69,9 +69,13 @@ The app isn't registered with Apple, so macOS stops it the first time. The Read 
 | `-NoHD` | `--no-hd` | Leaves out the HD pictures |
 | `-Test` | `--test` | Also runs the engine's own tests |
 
+### Updating
+
+Run `git pull`, then build again. If the build says that the engine has changed, delete the `KestrelEngine` folder first.
+
 ## Plug-ins
 
-Put classic Override plug-ins (`.rsrc` files) in the `Mods` folder, then press M on the Main Screen to switch them on. Plug-ins that interfere with each other can't be on together. Third-party plug-ins belong to their authors and aren't in this repository.
+Press M on the Main Screen and choose **Open Mods Folder**. Put classic Override plug-ins (`.rsrc` files) there, start the game again, and switch them on with M. Plug-ins that interfere with each other can't be on together. Third-party plug-ins belong to their authors and aren't in this repository.
 
 ## What is here
 

@@ -630,6 +630,15 @@ function ModManager.apply(model, action)
     return true
 end
 
+-- WP6.31: shows the Mods folder in the system's file manager.
+function ModManager.openFolder(files, model)
+    if files.openModsFolder() then
+        model.notice = "The Mods folder is open in another window. Plug-ins you add to it are listed when the game next starts."
+    else
+        model.notice = "The Mods folder could not be opened. It is " .. files.gameModsDirectory.path
+    end
+end
+
 function ModManager.encode(model)
     local lines = { "# Plug-ins to load, in order; the later one wins a clash. Written by the Mod Manager." }
     for _, entry in ipairs(model.order) do lines[#lines + 1] = entry.name end
@@ -737,7 +746,8 @@ function ModManager.dialog(width, height, model)
     if shown < #warnings then write(("... and %d more."):format(#warnings - shown), y, 1) end
     panel:rebuildEntityTexture()
     local view = { model = model, warnings = warnings, rowButtons = {} }
-    view.layer = ClassicDialog.position(SceneEntity(panel), math.floor((width - w) / 2), math.floor((height - h) / 2))
+    view.x, view.y, view.width = math.floor((width - w) / 2), math.floor((height - h) / 2), w
+    view.layer = ClassicDialog.position(SceneEntity(panel), view.x, view.y)
     local first = (model.page - 1) * rows
     for row = 1, math.min(rows, #entries - first) do
         local index = first + row
@@ -754,6 +764,8 @@ function ModManager.dialog(width, height, model)
         view.filter = ClassicDialog.textButton(view.layer, { x = 14, y = 34, width = 200, height = 20 },
             "Show: " .. (ModManager.filterNames[model.filter] or model.filter), small, function() view.action = "filter" end)
     end
+    view.folder = ClassicDialog.textButton(view.layer, { x = w - 134, y = 8, width = 120, height = 20 }, "Open Mods Folder", small,
+        function() view.action = "folder" end)
     local buttons = { { "On/Off", "toggle" }, { "Up", "up" }, { "Down", "down" }, { "Previous", "previous" },
                       { "Next", "next" }, { "Cancel", "cancel" }, { "Done", "done" } }
     view.buttons = {}

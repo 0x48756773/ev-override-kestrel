@@ -101,6 +101,10 @@ if os.getenv("EVO_PLUGIN_CHECK") then
     print(string.format("MOD_MANAGER_CHECK_OK entries=%d first=%s on=%s summary=%s rows=%d",
         #model.entries, entry and entry.name or "none", tostring(entry and entry.enabled), entry and ModManager.summary(entry) or "",
         #view.rowButtons))
+    if os.getenv("EVO_OPEN_MODS_CHECK") then
+        ModManager.openFolder(files, model)
+        print("OPEN_MODS_CHECK " .. model.notice)
+    end
     -- WP6.4e: how much of the folder the catalogue recognises.
     local known, blocked = 0, 0
     for _, item in ipairs(model.entries) do
@@ -2642,7 +2646,7 @@ local function mainScreen(returning)
         dialog = nil
     end
     local prefsUI = PreferencesDialog.install(scene, width, height, function() return true end, function() end,
-        function() end)
+        function() end, loadCue(150))
     prefsUI.button.hidden = true
     local haikuShowing = false
     local extrasHook, checkControls
@@ -2899,7 +2903,8 @@ local function mainScreen(returning)
                     done()
                     return
                 end
-                ModManager.apply(model, action)
+                if action == "folder" then ModManager.openFolder(mainCheck and mainCheck.files or files, model)
+                else ModManager.apply(model, action) end
                 show()
             end }
         end
@@ -2930,6 +2935,9 @@ local function mainScreen(returning)
         if not mainCheck then
             Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", 256))
             mainCheck = { controls = { flight = function() return FlightExit.current end } }
+            -- The check presses Open Mods Folder without a window opening.
+            mainCheck.files = { openModsFolder = function() mainCheck.folderOpened = true return true end }
+            mainCheck.controls.folderOpened = function() return mainCheck.folderOpened end
             mainCheck.step = MainScreenCheck.new(mainCheck.controls)
         end
         checkControls = mainCheck.controls
@@ -2943,6 +2951,7 @@ local function mainScreen(returning)
             local view = dialog and dialog.view
             return view and view.kind == "rename" and view or nil
         end
+        checkControls.prefs = function() return prefsUI end
         checkControls.prefsOnTop = function()
             return prefsUI.view ~= nil and prefsUI.index > MainScreen.current.index
         end

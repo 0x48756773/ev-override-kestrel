@@ -80,6 +80,8 @@ rm -rf "$appdir"
 mkdir -p "$appdir/usr/bin" "$appdir/usr/lib" "$appdir/usr/share/ev-override/Fonts"
 
 cp "$kestrel" "$appdir/usr/bin/kestrel"
+# The program must not show whose computer it was built on.
+if LC_ALL=C grep -aqF "$HOME/" "$kestrel"; then fail "$kestrel names your home folder, $HOME"; fi
 cp "$root/LICENSE" "$appdir/usr/share/ev-override/LICENSE.txt"
 cp "$here/licences/THIRD-PARTY-NOTICES.txt" "$appdir/usr/share/ev-override/"
 # WP6.26: the game's own fonts and their licences (override/fonts/README.md), as in the Windows zip.
@@ -162,6 +164,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}/EVOverride"
 mkdir -p "$data_home/Saves" "$data_home/Mods"
 cd "$data_home"
+# The system's own programs (the file manager) get the player's value back: open_folder.cpp.
+export EVO_HOST_LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
 export LD_LIBRARY_PATH="$here/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 share="$here/usr/share/ev-override"
 if [ -f "$share/override-core.rsrc" ]; then

@@ -11,8 +11,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(dirname "$here")"
 engine="$root/KestrelEngine"
 
-base_of() { awk -v n="$1" '$1 == n { print $2 }' "$here/BASE.txt"; }
-url_of() { awk -v n="$1" '$1 == n { print $3 }' "$here/BASE.txt"; }
+base_of() { awk -v n="$1" '{ sub(/\r$/, "") } $1 == n { print $2 }' "$here/BASE.txt"; }
+url_of() { awk -v n="$1" '{ sub(/\r$/, "") } $1 == n { print $3 }' "$here/BASE.txt"; }
 repo_of() { [ "$1" = KestrelEngine ] && echo "$engine" || echo "$engine/submodules/graphite"; }
 patch_of() { [ "$1" = KestrelEngine ] && echo "$here/kestrel-engine.patch" || echo "$here/graphite.patch"; }
 

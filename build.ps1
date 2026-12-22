@@ -19,14 +19,19 @@ $release = Join-Path $root 'KestrelEngine\build-release'
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw 'Git was not found. Install it from https://git-scm.com.' }
 
 # 1. The engine: the pinned Kestrel, with this port's changes. The marker is written last, so a download that was cut
-# short is noticed.
+# short is noticed, and names the changes it was set up with, so an update that brings new ones is noticed too.
 $ready = Join-Path $root 'KestrelEngine\.ev-override-ready'
+$changes = ('BASE.txt', 'kestrel-engine.patch', 'graphite.patch' | ForEach-Object {
+    (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $root "engine-patches\$_")).Hash }) -join ' '
+if ((Test-Path -LiteralPath $ready) -and "$(Get-Content -LiteralPath $ready -TotalCount 1)" -ne $changes) {
+    throw 'The engine has changed since you last built. Delete the KestrelEngine folder and run this again.'
+}
 if (-not (Test-Path -LiteralPath $ready)) {
     if (Test-Path -LiteralPath (Join-Path $root 'KestrelEngine')) {
         throw 'KestrelEngine is there but was not finished. Delete that folder and run this again.'
     }
     & (Join-Path $root 'engine-patches\apply.ps1')
-    Set-Content -LiteralPath $ready -Value 'Set up by build.ps1.'
+    Set-Content -LiteralPath $ready -Value $changes
 }
 & (Join-Path $root 'build-kestrel.ps1') -Config Release -BuildDir $release -SkipTests:(-not $Test)
 

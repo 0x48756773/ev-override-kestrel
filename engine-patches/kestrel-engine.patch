@@ -11,7 +11,7 @@ index 50024bb3..0c35931b 100644
  docs/libKestrel/html
  docs/libKestrel/style.css
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index b028f536..f8183288 100644
+index b028f536..cc73c5b3 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -41,7 +41,13 @@ set(KESTREL_BUILD_NUMBER "1" CACHE STRING "Kestrel Build Number")
@@ -29,11 +29,14 @@ index b028f536..f8183288 100644
      set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fobjc-arc")
      if (CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
          set(APPLE_SILICON 1)
-@@ -66,17 +72,25 @@ if(CMAKE_BUILD_TYPE MATCHES ASan)
+@@ -66,17 +72,28 @@ if(CMAKE_BUILD_TYPE MATCHES ASan)
      set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=address")
  endif()
  
 -set(CMAKE_BUILD_DIR ${CMAKE_SOURCE_DIR}/build)
++# Messages name a source file by its place in the engine, not by the folder of whoever built it (__FILE__).
++add_compile_options("-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=")
++
 +# Outputs go to the configured build tree (`-B`). This used to be `<source>/build` regardless, so a second
 +# build tree wrote its executables and generated sources into the first one.
 +set(CMAKE_BUILD_DIR ${CMAKE_BINARY_DIR})
@@ -440,10 +443,10 @@ index ad52f75a..2731c79c 100644
  
  auto kdtool::project::structure::symbol::make_reference() -> void
 diff --git a/sdk/bin/player/CMakeLists.txt b/sdk/bin/player/CMakeLists.txt
-index b9f52534..d088f0e9 100644
+index b9f52534..23f022ff 100644
 --- a/sdk/bin/player/CMakeLists.txt
 +++ b/sdk/bin/player/CMakeLists.txt
-@@ -45,6 +45,19 @@ file(GLOB_RECURSE KestrelPlayer_Sources
+@@ -45,12 +45,27 @@ file(GLOB_RECURSE KestrelPlayer_Sources
  )
  
  add_executable(KestrelPlayer ${KESTREL_PLAYER_EXE_TYPE} ${KestrelPlayer_Sources})
@@ -463,6 +466,14 @@ index b9f52534..d088f0e9 100644
  target_include_directories(KestrelPlayer PUBLIC
      ${PROJECT_SDK_LIBS}
      ${PROJECT_SDK_BIN}/player
+ )
+ target_link_libraries(KestrelPlayer Kestrel)
+ add_dependencies(KestrelPlayer KDL-Tool)
++# Its own libraries are linked in, so it needs no search path, which would name the folder it was built in.
++set_target_properties(KestrelPlayer PROPERTIES SKIP_BUILD_RPATH ON)
+ 
+ if (LINUX)
+     set_target_properties(KestrelPlayer PROPERTIES OUTPUT_NAME ${KESTREL_PLAYER_BIN_NAME})
 diff --git a/sdk/bin/player/player.manifest b/sdk/bin/player/player.manifest
 new file mode 100644
 index 00000000..343a44a8
@@ -6856,10 +6867,10 @@ index a526e677..117a5793 100644
 \ No newline at end of file
 +}
 diff --git a/sdk/libs/libKestrel/sandbox/file/files.cpp b/sdk/libs/libKestrel/sandbox/file/files.cpp
-index 18f883fe..b4dc8151 100644
+index 18f883fe..41490dd4 100644
 --- a/sdk/libs/libKestrel/sandbox/file/files.cpp
 +++ b/sdk/libs/libKestrel/sandbox/file/files.cpp
-@@ -18,6 +18,8 @@
+@@ -18,10 +18,13 @@
  // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  // SOFTWARE.
  
@@ -6868,7 +6879,24 @@ index 18f883fe..b4dc8151 100644
  #include <stdexcept>
  #include <algorithm>
  #include <libResourceCore/manager.hpp>
-@@ -287,23 +289,35 @@ auto kestrel::sandbox::files::mods(const directory_reference::lua_reference& dir
+ #include <libKestrel/sandbox/file/files.hpp>
++#include <libKestrel/sandbox/file/open_folder.hpp>
+ #include <libKestrel/kestrel.hpp>
+ 
+ // MARK: - Construction
+@@ -214,6 +217,11 @@ auto kestrel::sandbox::files::user_saves() -> directory_reference::lua_reference
+     };
+ }
+ 
++auto kestrel::sandbox::files::open_mods_folder() -> bool
++{
++    return open_folder(shared_files().game_path(path_type::mods));
++}
++
+ // MARK: - Saving / Saves
+ 
+ auto kestrel::sandbox::files::current_save_file() -> file_reference::lua_reference
+@@ -287,23 +295,35 @@ auto kestrel::sandbox::files::mods(const directory_reference::lua_reference& dir
          const auto& file = contents.at(i);
  
          if (file->extension() == "kdat" || file->extension() == "ndat" || file->extension() == "rez" || file->extension() == "rsrc") {
@@ -6915,7 +6943,7 @@ index 18f883fe..b4dc8151 100644
  auto kestrel::sandbox::files::game_packages(enum path_type type, bool load) const -> lua::vector<mod_reference::lua_reference>
  {
      return packages(directory_reference::get(game_path(type)), mod_reference::bundle_origin::game);
-@@ -361,6 +375,25 @@ auto kestrel::sandbox::files::all_scenarios() -> lua::vector<mod_reference::lua_
+@@ -361,6 +381,25 @@ auto kestrel::sandbox::files::all_scenarios() -> lua::vector<mod_reference::lua_
      return shared_files().scenarios();
  }
  
@@ -6942,7 +6970,7 @@ index 18f883fe..b4dc8151 100644
  {
      return all_scenario_mods(active_scenario());
 diff --git a/sdk/libs/libKestrel/sandbox/file/files.hpp b/sdk/libs/libKestrel/sandbox/file/files.hpp
-index f4928406..219000f9 100644
+index f4928406..a397a8c0 100644
 --- a/sdk/libs/libKestrel/sandbox/file/files.hpp
 +++ b/sdk/libs/libKestrel/sandbox/file/files.hpp
 @@ -65,6 +65,7 @@ namespace kestrel::sandbox
@@ -6953,7 +6981,7 @@ index f4928406..219000f9 100644
  
          [[nodiscard]] auto get_current_save_file() const -> file_reference::lua_reference;
          auto set_save_file_name(const std::string& name) -> void;
-@@ -93,6 +94,10 @@ namespace kestrel::sandbox
+@@ -93,8 +94,16 @@ namespace kestrel::sandbox
          lua_function(allScenarios, Available_0_8) static auto all_scenarios() -> lua::vector<mod_reference::lua_reference>;
          lua_function(allScenarioMods, Available_0_8) static auto all_scenario_mods(const mod_reference::lua_reference& scenario) -> lua::vector<mod_reference::lua_reference>;
          lua_function(allActiveScenarioMods, Available_0_8) static auto all_active_scenario_mods() -> lua::vector<mod_reference::lua_reference>;
@@ -6963,7 +6991,13 @@ index f4928406..219000f9 100644
 +        lua_function(addMod, Available_0_8) static auto add_mod(const std::string& path) -> mod_reference::lua_reference;
  
  
++        // EVO port (WP6.31): shows the Mods folder in the system's file manager. Takes no path, so that no script can use it
++        // to open anything else.
++        lua_function(openModsFolder, Available_0_8) static auto open_mods_folder() -> bool;
++
      private:
+         std::array<std::string, 8> m_game_paths;
+         std::array<std::string, 8> m_user_paths;
 diff --git a/sdk/libs/libKestrel/sandbox/file/mod_reference.cpp b/sdk/libs/libKestrel/sandbox/file/mod_reference.cpp
 index 83d0d3c4..b3599236 100644
 --- a/sdk/libs/libKestrel/sandbox/file/mod_reference.cpp
@@ -7047,6 +7081,105 @@ index cfc40220..e8836483 100644
          std::string m_name;
          std::string m_version;
          std::string m_author;
+diff --git a/sdk/libs/libKestrel/sandbox/file/open_folder.cpp b/sdk/libs/libKestrel/sandbox/file/open_folder.cpp
+new file mode 100644
+index 00000000..1bcf9e18
+--- /dev/null
++++ b/sdk/libs/libKestrel/sandbox/file/open_folder.cpp
+@@ -0,0 +1,76 @@
++// EVO port (WP6.31): shows a folder in the system's file manager.
++
++#include <filesystem>
++#include <string>
++#include <system_error>
++#include <libKestrel/sandbox/file/open_folder.hpp>
++
++#if defined(_WIN32)
++#   ifndef WIN32_LEAN_AND_MEAN
++#       define WIN32_LEAN_AND_MEAN
++#   endif
++#   include <windows.h>
++#   include <shellapi.h>
++#else
++#   include <cstdlib>
++#   include <cstring>
++#   include <spawn.h>
++#   include <sys/wait.h>
++#   include <thread>
++#   include <vector>
++extern char **environ;
++#endif
++
++auto kestrel::sandbox::open_folder(const std::string& path) -> bool
++{
++    std::error_code error;
++    auto folder = std::filesystem::absolute(std::filesystem::path(path), error);
++    if (error) {
++        return false;
++    }
++    std::filesystem::create_directories(folder, error);
++    if (!std::filesystem::is_directory(folder, error)) {
++        return false;
++    }
++
++#if defined(_WIN32)
++    // The trailing separator makes it a folder and nothing else: "Mods" alone could also start a "Mods.exe".
++    auto name = (folder.make_preferred() / "").wstring();
++    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", name.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
++#else
++#   if defined(__APPLE__)
++    std::string program = "/usr/bin/open";
++#   else
++    std::string program = "xdg-open";
++#   endif
++    auto name = folder.string();
++    char *arguments[] = { program.data(), name.data(), nullptr };
++
++    // An AppImage points LD_LIBRARY_PATH at the libraries it carries, which the system's own programs must not load.
++    // Its AppRun keeps the player's own value in EVO_HOST_LD_LIBRARY_PATH.
++    std::vector<char *> environment;
++    std::string libraries;
++    const auto *host = std::getenv("EVO_HOST_LD_LIBRARY_PATH");
++    for (auto entry = environ; *entry; ++entry) {
++        if (!host || std::strncmp(*entry, "LD_LIBRARY_PATH=", 16) != 0) {
++            environment.emplace_back(*entry);
++        }
++    }
++    if (host && *host) {
++        libraries = std::string("LD_LIBRARY_PATH=") + host;
++        environment.emplace_back(libraries.data());
++    }
++    environment.emplace_back(nullptr);
++
++    pid_t child = 0;
++    if (posix_spawnp(&child, program.c_str(), nullptr, nullptr, arguments, environment.data()) != 0) {
++        return false;
++    }
++    // Collects the child when it ends, without holding the game up.
++    std::thread([child] {
++        int status = 0;
++        waitpid(child, &status, 0);
++    }).detach();
++    return true;
++#endif
++}
+diff --git a/sdk/libs/libKestrel/sandbox/file/open_folder.hpp b/sdk/libs/libKestrel/sandbox/file/open_folder.hpp
+new file mode 100644
+index 00000000..b05c6304
+--- /dev/null
++++ b/sdk/libs/libKestrel/sandbox/file/open_folder.hpp
+@@ -0,0 +1,11 @@
++// EVO port (WP6.31): shows a folder in the system's file manager.
++
++#pragma once
++
++#include <string>
++
++namespace kestrel::sandbox
++{
++    // Makes the folder if it is missing. False when the file manager could not be started.
++    [[nodiscard]] auto open_folder(const std::string& path) -> bool;
++}
 diff --git a/sdk/libs/libKestrel/session/session.cpp b/sdk/libs/libKestrel/session/session.cpp
 index 5156e3d4..fef70c7d 100644
 --- a/sdk/libs/libKestrel/session/session.cpp
