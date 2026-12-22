@@ -1,0 +1,2 @@
+KestrelEngine 241f374aa1b4d8f44caa6910daad0f209839828f https://github.com/Evocation-Games/KestrelEngine.git
+graphite db5c1a5acd4828604db864ef9269ce03a9d8adf0 https://github.com/TheDiamondProject/Graphite

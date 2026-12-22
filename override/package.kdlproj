@@ -1,0 +1,14 @@
+@import Kestrel;
+declare KestrelPackage {
+    new(#128) {
+        Name = "Escape Velocity Override";
+        Version = "1";
+        Author = "EV Override port";
+        PrimaryContainer = "";
+        LuaEntryScript = #0;
+        Description = "Original Override scenario";
+        Category = "scenario";
+        PackageID = "ev-override";
+        ScenarioID = "";
+    };
+};

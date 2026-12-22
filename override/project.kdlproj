@@ -1,0 +1,489 @@
+@project "Escape Velocity Override";
+@import Kestrel;
+
+component<LuaScript, #0> main {
+    files (".") { "main.lua" (_mainFunction); };
+};
+component<LuaScript, #1> records {
+    files ("../resource-compatibility/gameplay-data") { "classic_record.lua"; };
+};
+component<LuaScript, #3> sprites {
+    files ("../resource-compatibility/gameplay-data") { "sprite_index.lua"; };
+};
+component<LuaScript, #4> check {
+    files (".") { "check.lua"; };
+};
+component<LuaScript, #5> galaxy {
+    files ("../resource-compatibility/gameplay-data") { "galaxy.lua"; };
+};
+component<LuaScript, #6> missionState {
+    files ("../resource-compatibility/gameplay-data") { "mission_state.lua"; };
+};
+component<LuaScript, #7> galaxyCheck {
+    files (".") { "galaxy_check.lua"; };
+};
+component<LuaScript, #8> hyperspace {
+    files (".") { "hyperspace.lua"; };
+};
+component<LuaScript, #9> docking {
+    files ("../resource-compatibility/gameplay-data") { "docking.lua"; };
+};
+component<LuaScript, #10> spaceport {
+    files (".") { "spaceport.lua"; };
+};
+component<LuaScript, #11> landingCheck {
+    files (".") { "landing_check.lua"; };
+};
+component<LuaScript, #12> missionTracker {
+    files ("../resource-compatibility/gameplay-data") { "mission_tracker.lua"; };
+};
+component<LuaScript, #13> pilotSave {
+    files (".") { "pilot_save.lua"; };
+};
+component<LuaScript, #14> pilotCheck {
+    files (".") { "pilot_check.lua"; };
+};
+component<LuaScript, #15> starMap {
+    files (".") { "star_map.lua"; };
+};
+component<LuaScript, #16> mapCheck {
+    files (".") { "map_check.lua"; };
+};
+component<LuaScript, #17> jumpCheck {
+    files (".") { "jump_check.lua"; };
+};
+
+component<LuaScript, #18> commodityTrade {
+    files ("../resource-compatibility/gameplay-data") { "commodity_trade.lua"; };
+};
+
+component<LuaScript, #19> classicDialog {
+    files (".") { "classic_dialog.lua"; };
+};
+
+component<LuaScript, #20> commodityExchange {
+    files (".") { "commodity_exchange.lua"; };
+};
+
+component<LuaScript, #21> tradeCheck {
+    files (".") { "trade_check.lua"; };
+};
+
+component<LuaScript, #22> outfitRules {
+    files ("../resource-compatibility/gameplay-data") { "outfit_rules.lua"; };
+};
+
+component<LuaScript, #23> outfitter {
+    files (".") { "outfitter.lua"; };
+};
+
+component<LuaScript, #24> outfitCheck {
+    files (".") { "outfit_check.lua"; };
+};
+
+component<LuaScript, #25> itemGrid {
+    files (".") { "item_grid.lua"; };
+};
+
+component<LuaScript, #26> shipyardRules {
+    files ("../resource-compatibility/gameplay-data") { "shipyard_rules.lua"; };
+};
+
+component<LuaScript, #27> shipyard {
+    files (".") { "shipyard.lua"; };
+};
+
+component<LuaScript, #28> shipyardCheck {
+    files (".") { "shipyard_check.lua"; };
+};
+
+component<LuaScript, #29> legalRules {
+    files ("../resource-compatibility/gameplay-data") { "legal_rules.lua"; };
+};
+
+component<LuaScript, #30> legalCheck {
+    files (".") { "legal_check.lua"; };
+};
+
+component<LuaScript, #31> missionRules {
+    files ("../resource-compatibility/gameplay-data") { "mission_rules.lua"; };
+};
+
+component<LuaScript, #32> missionDialogs {
+    files (".") { "mission_dialogs.lua"; };
+};
+
+component<LuaScript, #33> missionCheck {
+    files (".") { "mission_check.lua"; };
+};
+
+component<LuaScript, #34> combatRating {
+    files ("../resource-compatibility/gameplay-data") { "combat_rating.lua"; };
+};
+
+component<LuaScript, #35> newPilotDialog {
+    files (".") { "new_pilot_dialog.lua"; };
+};
+
+component<LuaScript, #36> pilotFixture {
+    files (".") { "pilot_fixture.lua"; };
+};
+
+component<LuaScript, #37> namedPilotCheck {
+    files (".") { "named_pilot_check.lua"; };
+};
+
+component<LuaScript, #38> pilotCalendar {
+    files ("../resource-compatibility/gameplay-data") { "pilot_calendar.lua"; };
+};
+
+component<LuaScript, #39> pilotNews {
+    files ("../resource-compatibility/gameplay-data") { "pilot_news.lua"; };
+};
+
+component<LuaScript, #40> pilotDialogs {
+    files (".") { "pilot_dialogs.lua"; };
+};
+
+component<LuaScript, #41> pilotUICheck {
+    files (".") { "pilot_ui_check.lua"; };
+};
+
+component<LuaScript, #42> careerCheck {
+    files (".") { "career_check.lua"; };
+};
+
+component<LuaScript, #43> spawnRules {
+    files ("../resource-compatibility/gameplay-data") { "spawn_rules.lua"; };
+};
+
+component<LuaScript, #44> flightMotion {
+    files (".") { "flight_motion.lua"; };
+};
+
+component<LuaScript, #45> flightTraffic {
+    files (".") { "flight_traffic.lua"; };
+};
+
+component<LuaScript, #46> spawnCheck {
+    files (".") { "spawn_check.lua"; };
+};
+
+component<LuaScript, #47> damageRules {
+    files ("../resource-compatibility/gameplay-data") { "damage_rules.lua"; };
+};
+
+component<LuaScript, #48> flightDamage {
+    files (".") { "flight_damage.lua"; };
+};
+
+component<LuaScript, #49> damageCheck {
+    files (".") { "damage_check.lua"; };
+};
+
+component<LuaScript, #50> combatPanelRules {
+    files ("../resource-compatibility/gameplay-data") { "combat_panel_rules.lua"; };
+};
+
+component<LuaScript, #51> combatPanelLayout {
+    files (".") { "combat_panel_layout.lua"; };
+};
+
+component<LuaScript, #52> combatPanel {
+    files (".") { "combat_panel.lua"; };
+};
+
+component<LuaScript, #53> combatPanelCheck {
+    files (".") { "combat_panel_check.lua"; };
+};
+
+component<LuaScript, #54> consoleCommands {
+    files (".") { "console_commands.lua"; };
+};
+
+component<LuaScript, #55> debugConsole {
+    files (".") { "debug_console.lua"; };
+};
+
+component<LuaScript, #56> missionTextAudit {
+    files (".") { "mission_text_audit.lua"; };
+};
+
+component<LuaScript, #57> missionTextCheck {
+    files (".") { "mission_text_check.lua"; };
+};
+
+component<LuaScript, #58> originalBehaviour {
+    files ("../resource-compatibility/gameplay-data") { "original_behaviour.lua"; };
+};
+
+component<LuaScript, #59> boardingRules {
+    files ("../resource-compatibility/gameplay-data") { "boarding_rules.lua"; };
+};
+
+component<LuaScript, #60> flightBoarding {
+    files (".") { "flight_boarding.lua"; };
+};
+
+component<LuaScript, #61> boardingCheck {
+    files (".") { "boarding_check.lua"; };
+};
+
+component<LuaScript, #62> captureRules {
+    files ("../resource-compatibility/gameplay-data") { "capture_rules.lua"; };
+};
+
+component<LuaScript, #63> captureDialog {
+    files (".") { "capture_dialog.lua"; };
+};
+
+
+component<LuaScript, #64> weaponRules {
+    files ("../resource-compatibility/gameplay-data") { "weapon_rules.lua"; };
+};
+
+component<LuaScript, #65> flightWeapons {
+    files (".") { "flight_weapons.lua"; };
+};
+
+component<LuaScript, #66> weaponCheck {
+    files (".") { "weapon_check.lua"; };
+};
+
+component<LuaScript, #230> aiRules {
+    files ("../resource-compatibility/gameplay-data") { "ai_rules.lua"; };
+};
+
+component<LuaScript, #231> aiSteering {
+    files ("../resource-compatibility/gameplay-data") { "ai_steering.lua"; };
+};
+
+component<LuaScript, #232> flightAI {
+    files (".") { "flight_ai.lua"; };
+};
+
+component<LuaScript, #233> aiCheck {
+    files (".") { "ai_check.lua"; };
+};
+
+component<LuaScript, #206> preferences {
+    files (".") { "preferences.lua"; };
+};
+
+component<LuaScript, #207> preferencesAudio {
+    files (".") { "preferences_audio.lua"; };
+};
+
+component<LuaScript, #208> preferencesDialog {
+    files (".") { "preferences_dialog.lua"; };
+};
+
+component<LuaScript, #209> preferencesCheck {
+    files (".") { "preferences_check.lua"; };
+};
+
+component<LuaScript, #220> specialGoods {
+    files ("../resource-compatibility/gameplay-data") { "special_goods.lua"; };
+};
+
+component<LuaScript, #221> flightCloak {
+    files (".") { "flight_cloak.lua"; };
+};
+
+component<LuaScript, #285> messageLog {
+    files (".") { "message_log.lua"; };
+};
+
+component<LuaScript, #262> flightTargetBox {
+    files (".") { "flight_target_box.lua"; };
+};
+
+component<LuaScript, #244> flightSelect {
+    files (".") { "flight_select.lua"; };
+};
+
+component<LuaScript, #245> mouseSelectCheck {
+    files (".") { "mouse_select_check.lua"; };
+};
+
+component<LuaScript, #246> jumpVisualCheck {
+    files (".") { "jump_visual_check.lua"; };
+};
+
+component<LuaScript, #247> forkliftCheck {
+    files (".") { "forklift_check.lua"; };
+};
+
+component<LuaScript, #248> cheats {
+    files ("../resource-compatibility/gameplay-data") { "cheats.lua"; };
+};
+
+component<LuaScript, #249> cheatsCheck {
+    files (".") { "cheats_check.lua"; };
+};
+
+component<LuaScript, #250> frameProfile {
+    files (".") { "frame_profile.lua"; };
+};
+
+component<LuaScript, #251> profileCheck {
+    files (".") { "profile_check.lua"; };
+};
+
+component<LuaScript, #252> weaponKillCheck {
+    files (".") { "weapon_kill_check.lua"; };
+};
+
+component<LuaScript, #253> storylineCheck {
+    files (".") { "storyline_check.lua"; };
+};
+
+component<LuaScript, #254> jumpCombatCheck {
+    files (".") { "jump_combat_check.lua"; };
+};
+
+component<LuaScript, #255> mainScreen {
+    files (".") { "main_screen.lua"; };
+};
+
+component<LuaScript, #256> mainScreenCheck {
+    files (".") { "main_screen_check.lua"; };
+};
+
+component<LuaScript, #257> pluginLoader {
+    files (".") { "plugins.lua"; };
+};
+
+component<LuaScript, #286> pluginCatalog {
+    files (".") { "plugin_catalog.lua"; };
+};
+
+component<LuaScript, #287> pluginFlightCheck {
+    files (".") { "plugin_flight_check.lua"; };
+};
+
+component<LuaScript, #258> modManager {
+    files (".") { "mod_manager.lua"; };
+};
+
+component<LuaScript, #222> classicExtras {
+    files (".") { "classic_extras.lua"; };
+};
+
+component<LuaScript, #223> extrasCheck {
+    files (".") { "extras_check.lua"; };
+};
+
+component<LuaScript, #234> communicationsRules {
+    files ("../resource-compatibility/gameplay-data") { "communications_rules.lua"; };
+};
+
+component<LuaScript, #235> flightCommunications {
+    files (".") { "flight_communications.lua"; };
+};
+
+component<LuaScript, #236> communicationsCheck {
+    files (".") { "communications_check.lua"; };
+};
+
+component<LuaScript, #237> missionShipRules {
+    files ("../resource-compatibility/gameplay-data") { "mission_ship_rules.lua"; };
+};
+
+component<LuaScript, #238> flightMissions {
+    files (".") { "flight_missions.lua"; };
+};
+
+component<LuaScript, #239> missionShipCheck {
+    files (".") { "mission_ship_check.lua"; };
+};
+
+component<LuaScript, #240> escortHireRules {
+    files ("../resource-compatibility/gameplay-data") { "escort_hire_rules.lua"; };
+};
+
+component<LuaScript, #241> flightHiredEscorts {
+    files (".") { "flight_hired_escorts.lua"; };
+};
+
+component<LuaScript, #242> escortHireDialog {
+    files (".") { "escort_hire_dialog.lua"; };
+};
+
+component<LuaScript, #243> escortHireCheck {
+    files (".") { "escort_hire_check.lua"; };
+};
+component<LuaScript, #259> display {
+    files (".") { "display.lua"; };
+};
+component<LuaScript, #260> flightSmooth {
+    files (".") { "flight_smooth.lua"; };
+};
+component<LuaScript, #261> fontCheck {
+    files (".") { "font_check.lua"; };
+};
+component<LuaScript, #290> autopilotRules {
+    files ("../resource-compatibility/gameplay-data") { "autopilot_rules.lua"; };
+};
+component<LuaScript, #291> flightAutopilot {
+    files (".") { "flight_autopilot.lua"; };
+};
+component<LuaScript, #292> autopilotCheck {
+    files (".") { "autopilot_check.lua"; };
+};
+component<LuaScript, #300> shopRules {
+    files ("../resource-compatibility/gameplay-data") { "shop_rules.lua"; };
+};
+
+component<LuaScript, #264> flightControls {
+    files (".") { "flight_controls.lua"; };
+};
+
+component<LuaScript, #266> mapIntel {
+    files ("../resource-compatibility/gameplay-data") { "map_intel.lua"; };
+};
+component<LuaScript, #268> mapTools {
+    files (".") { "map_tools.lua"; };
+};
+
+component<LuaScript, #263> pilotStats {
+    files ("../resource-compatibility/gameplay-data") { "pilot_stats.lua"; };
+};
+component<LuaScript, #265> missionJournal {
+    files ("../resource-compatibility/gameplay-data") { "mission_journal.lua"; };
+};
+component<LuaScript, #267> journalCheck {
+    files (".") { "journal_check.lua"; };
+};
+
+component<LuaScript, #270> bibleRules {
+    files ("../resource-compatibility/gameplay-data") { "bible_rules.lua"; };
+};
+component<LuaScript, #272> bibleDialog {
+    files (".") { "bible_dialog.lua"; };
+};
+component<LuaScript, #274> bibleCheck {
+    files (".") { "bible_check.lua"; };
+};
+
+component<LuaScript, #269> crashReport {
+    files ("../resource-compatibility/gameplay-data") { "crash_report.lua"; };
+};
+component<LuaScript, #271> crashLog {
+    files (".") { "crash_log.lua"; };
+};
+component<LuaScript, #273> gamepadCheck {
+    files (".") { "gamepad_check.lua"; };
+};
+component<LuaScript, #275> difficulty {
+    files ("../resource-compatibility/gameplay-data") { "difficulty.lua"; };
+};
+component<LuaScript, #277> difficultyCheck {
+    files (".") { "difficulty_check.lua"; };
+};
+component<LuaScript, #279> controller {
+    files (".") { "controller.lua"; };
+};
+component<LuaScript, #281> controllerCheck {
+    files (".") { "controller_check.lua"; };
+};

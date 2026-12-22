@@ -1,0 +1,7 @@
+# Patches keep their exact bytes, or they would not apply to the engine's sources.
+*.patch -text
+# Shell scripts must have LF line endings, also when cloned on Windows.
+*.sh text eol=lf
+*.png binary
+*.rsrc binary
+*.ttf binary

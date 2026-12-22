@@ -1,0 +1,10 @@
+# What the build downloads and makes
+/KestrelEngine/
+/build/
+/msys64/
+__pycache__/
+
+# Third-party plug-ins belong to their authors
+/plugins-rsrc/
+
+.DS_Store

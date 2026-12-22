@@ -1,0 +1,18 @@
+@project "EV Override package test";
+@import Kestrel;
+
+component<LuaScript, #0> main {
+    files (".") { "main.lua" (_mainFunction); };
+};
+component<LuaScript, #1> commodityTrade {
+    files ("../../../resource-compatibility/gameplay-data") { "commodity_trade.lua"; };
+};
+component<LuaScript, #2> missionState {
+    files ("../../../resource-compatibility/gameplay-data") { "mission_state.lua"; };
+};
+component<LuaScript, #3> missionTracker {
+    files ("../../../resource-compatibility/gameplay-data") { "mission_tracker.lua"; };
+};
+component<LuaScript, #4> pilotSave {
+    files ("../..") { "pilot_save.lua"; };
+};
