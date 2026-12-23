@@ -731,7 +731,11 @@ local function openMap(options)
         revealAll = options.revealAll, missions = missionCatalog.missions,
         items = { outfit = outfits.outfits, ship = ships.ships, commodity = trade.commodities,
                   special = trade.special and trade.special.goods },
-        isHostile = function(mapSystem) return legal:isHostile(flightStatus, mapSystem.id) end,
+        standing = function(mapSystem)
+            return legal:mapStanding(flightStatus, mapSystem, function(object)
+                return CommunicationsRules.dominated(flightStatus, object)
+            end)
+        end,
     })
     scene:replaceEntity(mapIndex, mapView.layer)
     FlightExit.mapKeys = function(event) return MapTools.key(mapView, event) end
@@ -1227,9 +1231,13 @@ local function updateLanding(pressed)
     if not activated or warp or landed or flightStatus.condition.dying then return end
     local position = body.position
     local object = targetStellar(position)
-    local blocker = Spaceport.approach(object, position, body.speed,
-        object and (flightStatus.playerCloaked and FlightCloak.landingRefusal or traffic.comms:landingRefusal(object)))
+    local refusal = object and (flightStatus.playerCloaked and FlightCloak.landingRefusal or traffic.comms:landingRefusal(object))
+    local blocker = Spaceport.approach(object, position, body.speed, refusal)
     if blocker == FlightCloak.landingRefusal then traffic.cloak.refuse:play() end
+    -- As the original does, for 250 frames with the clearance's sound (PowerPC 0x10027830). The cloak has its own sound.
+    if blocker and blocker == refusal then
+        traffic.comms:showNotice(blocker, 250, blocker ~= FlightCloak.landingRefusal and "reply" or nil)
+    end
     if blocker then return blocker end
     openSpaceport(object, true)
 end
@@ -1599,6 +1607,8 @@ if legalCheck then
     Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", 30))
     legalControls = {
         legal = legal, galaxy = galaxy, pilot = flightStatus, body = body, readouts = readouts, rules = outfits,
+        landingRefusal = function(object) return traffic.comms:landingRefusal(object) end,
+        notice = function() return not traffic.comms.noticeLayer.hidden and traffic.comms.noticeText or nil end,
         port = testLandingControls, ship = function() return shipClass end,
         openMap = openMap, closeMap = closeMap, map = function() return mapView end,
         outfitter = function() return outfitterView end, openOutfitter = openOutfitter, updateOutfitter = updateOutfitter,

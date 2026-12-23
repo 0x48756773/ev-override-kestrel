@@ -31,8 +31,10 @@ local palette = {
     unexplored = { 68, 68, 68 },
     uninhabited = { 204, 204, 204 },
     friendly = { 0, 0, 221 },
-    -- Port choice: hostile systems are red in the manual; this red matches the blue's weight.
+    -- QuickDraw's red; this one matches the blue's weight. The orange and green are the original's own values.
     hostile = { 221, 0, 0 },
+    restricted = { 255, 102, 0 },
+    dominated = { 0, 255, 0 },
     current = { 0, 153, 255 },
     selection = { 0, 255, 0 },
     name = { 255, 255, 255 },
@@ -101,12 +103,12 @@ function StarMap.inhabited(system)
     return false
 end
 
--- isHostile comes from LegalRules:isHostile (WP3.4); without it inhabited systems are friendly.
-function StarMap.category(system, state, isHostile)
+-- standing(system) is LegalRules:mapStanding: "hostile", "restricted", "dominated" or nil for friendly. Without it
+-- inhabited systems are friendly.
+function StarMap.category(system, state, standing)
     if state ~= "explored" then return "unexplored" end
     if not StarMap.inhabited(system) then return "uninhabited" end
-    if isHostile and isHostile(system) then return "hostile" end
-    return "friendly"
+    return standing and standing(system) or "friendly"
 end
 
 -- The route is shared with the flight controller and the legacy map check.
@@ -380,7 +382,7 @@ function StarMap.redraw(view)
         if visible(x, y, 12) then
             canvas.penColor = color(palette.background)
             runs(canvas, x, y, interiorRuns)
-            local category = StarMap.category(system, view.known[id] or "unexplored", view.isHostile)
+            local category = StarMap.category(system, view.known[id] or "unexplored", view.standing)
             canvas.penColor = color(palette[category])
             runs(canvas, x, y, ringRuns)
             stats.systems = stats.systems + 1
@@ -503,11 +505,11 @@ local function drawnButton(view, item, caption, action)
 end
 
 -- context: galaxy, pilot (systemId, explored, tracker), missions (mïsn records by ID, for the marks), route (a list of system IDs, changed in
--- place), width and height of the window, revealAll, isHostile, onRoute(route).
+-- place), width and height of the window, revealAll, standing, onRoute(route).
 function StarMap.open(context)
     local view = ClassicDialog.layout(StarMap.dialogId, context.width, context.height)
     view.galaxy, view.pilot, view.route, view.onRoute = context.galaxy, context.pilot, context.route, context.onRoute
-    view.isHostile, view.revealAll, view.missions = context.isHostile, context.revealAll, context.missions
+    view.standing, view.revealAll, view.missions = context.standing, context.revealAll, context.missions
     view.zoom, view.currentId = StarMap.normalZoom, context.pilot.systemId
     view.intel, view.items = context.pilot.mapIntel, context.items
     view.wheelSeen, view.wheelRemainder = Renderer.scrollPosition or 0, 0

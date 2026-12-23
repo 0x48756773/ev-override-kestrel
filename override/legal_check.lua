@@ -194,17 +194,38 @@ local function checkLiveLogic(c)
     print(string.format("LEGAL_FAKE_PAPERS_OK (%s to Clean in %d United Earth systems; Voinia kept at -40)", felon,
         #legal.systemsByGovernment[128]))
 
-    -- The map draws hostile systems red: the Voinians from the start, Sol past its crime tolerance.
+    -- The map's colours (LegalRules:mapStanding): red where a port refuses a negative record, orange where one refuses any
+    -- other, green for a dominated stellar. Luna's MinCoolness is 0, so Sol turns red at -1.
     local map = assert(c.openMap({ revealAll = true }), "The map did not open")
-    local sol, voinaSystem = c.galaxy.systems[128], c.galaxy.systems[voinia]
-    assert(StarMap.category(sol, "explored", map.isHostile) == "friendly")
-    assert(StarMap.category(voinaSystem, "explored", map.isHostile) == "hostile")
-    legal:setRecord(pilot, 128, -26)
-    assert(StarMap.category(sol, "explored", map.isHostile) == "hostile")
-    legal:setRecord(pilot, 128, -25)
-    assert(StarMap.category(sol, "explored", map.isHostile) == "friendly")
+    local function shown(systemId, expected)
+        local category = StarMap.category(c.galaxy.systems[systemId], "explored", map.standing)
+        assert(category == expected, ("System %d is drawn %s, not %s"):format(systemId, category, expected))
+    end
+    shown(128, "friendly")
+    shown(voinia, "hostile")
+    shown(tumni.fields.System, "restricted")
+    legal:setRecord(pilot, 128, -1)
+    shown(128, "hostile")
+    pilot.tribute = pilot.tribute or {}
+    pilot.tribute[earthId] = { remaining = 0, days = 0 }
+    shown(128, "dominated")
+    pilot.tribute[earthId] = nil
     c.closeMap()
-    print("LEGAL_MAP_OK (Voinia red from the start; Sol red past -25)")
+    print("LEGAL_MAP_OK (Voinia red, Zidagar orange, Sol blue, red at -1 and green when dominated)")
+
+    -- An active mission to Earth clears the player whatever the record; a finished one doesn't.
+    legal:setRecord(pilot, 128, -100)
+    assert(approach(c, earthId) == LegalRules.landingDenied and not c.port.view())
+    local instances = pilot.tracker.instances
+    instances.check = { status = "active", details = { destinationId = earthId } }
+    local blocker = c.landingRefusal(c.galaxy.objects[earthId])
+    instances.check.status = "completed"
+    local finished = c.landingRefusal(c.galaxy.objects[earthId])
+    instances.check = nil
+    assert(blocker == nil and finished == LegalRules.landingDenied, "The mission's landing clearance is wrong")
+    legal:setRecord(pilot, 128, 0)
+    assert(approach(c, earthId) == nil)
+    print("LEGAL_MISSION_LANDING_OK (an active mission's port accepts a record of -100)")
     legal:setRecord(pilot, 128, 100)
 end
 
@@ -229,9 +250,11 @@ function checkLegal(mode, now, c)
         local blocker = approach(c, earthId)
         assert(blocker == LegalRules.landingDenied and not c.port.view(), "Earth at -2: " .. tostring(blocker))
         assert(c.readouts.landing.text == LegalRules.landingDenied, c.readouts.landing.text)
+        assert(c.notice() == LegalRules.landingDenied, "Status line: " .. tostring(c.notice()))
         nextState(c, "deny", "L")
     elseif live.step == 1 and pressed(c) then
         assert(not c.port.view(), "The land key landed at Earth with a record of -2")
+        assert(c.notice() == LegalRules.landingDenied, "Status line after the land key: " .. tostring(c.notice()))
         nextState(c, "capture", "L")
     elseif live.step == 2 and pressed(c) then
         assert(not c.port.view() and c.readouts.landing.text == LegalRules.landingDenied)

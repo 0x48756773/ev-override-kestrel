@@ -143,7 +143,7 @@ function DamageRules.creditHit(pilot, legal, system, ship, source, newlyDisabled
     if source ~= "player" and not (type(source) == "table" and (source.playerEscort or source.playerFighter)) then return end
     local mission = ship.missionShip or ship.mission
     if newlyDisabled and not mission then
-        legal:adjust(pilot, system, -legal:penalty(ship.govt, "Disab"))
+        legal:event(pilot, system, ship.govt, "Disab")
     end
     -- WP6.24 statistics: each ship counts once, whichever setting repeatKillCredit has.
     if PilotStats and newlyDisabled then PilotStats.disable(pilot, ship.govt or -1) end
@@ -154,7 +154,7 @@ function DamageRules.creditHit(pilot, legal, system, ship, source, newlyDisabled
        and (firstLethal or not OriginalBehaviour.isFixed("repeatKillCredit")) then
         local kills = pilot.kills + ship.condition.crew
         if kills >= 1 and kills <= 31999 then pilot.kills = kills end
-        if not mission then legal:adjust(pilot, system, -legal:penalty(ship.govt, "Kill")) end
+        if not mission then legal:event(pilot, system, ship.govt, "Kill") end
     end
 end
 

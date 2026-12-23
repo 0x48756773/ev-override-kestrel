@@ -67,7 +67,7 @@ function FlightBoarding:tryBoard()
     c.body.velocity = ship.body.velocity
     self:clearNotice()
     local plunder, penalty = BoardingRules.disposition(marker, ship.missionShip or ship.mission, ship.missionAllowsPlunder)
-    if penalty then c.legal:adjust(c.pilot, c.pilot.systemId, -c.legal:penalty(ship.govt, "Board")) end
+    if penalty then c.legal:event(c.pilot, c.pilot.systemId, ship.govt, "Board") end
     -- 0x10027830 applies the boarding penalty before either the offer or ordinary plunder, then calls the police.
     local ai = c.traffic.ai
     if penalty and c.traffic.comms:offerLinked(ship, true, function()

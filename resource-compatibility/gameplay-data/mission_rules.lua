@@ -583,7 +583,7 @@ local function payout(self, pilot, view)
         pilot.credits = pilot.credits - math.floor(pilot.credits * (-pay - 40000) / 100)
     end
     local fields = view.mission.fields
-    if fields.CompGovt >= 0 then self.legal:adjustGovernment(pilot, 128 + fields.CompGovt, fields.CompReward) end
+    if fields.CompGovt >= 0 then self.legal:missionReward(pilot, 128 + fields.CompGovt, fields.CompReward) end
     applyBits(pilot, { fields.CompBitSet3, fields.CompBitSet4 })
 end
 
@@ -704,7 +704,7 @@ local function failureEffects(self, pilot, view, aborted)
     if fields.CompGovt >= 0 then
         -- Bible: failing costs half of CompReward; Flags 0x0040 applies a −5× reversal on abort.
         local loss = aborted and band(fields.Flags, MissionRules.flags.abortReversal) ~= 0 and 5 * fields.CompReward
-            or math.floor(fields.CompReward / 2)
+            or (fields.CompReward < 0 and math.ceil or math.floor)(fields.CompReward / 2)
         self.legal:adjustGovernment(pilot, 128 + fields.CompGovt, -loss)
     end
     local pay = view.payment

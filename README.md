@@ -4,7 +4,7 @@ A port of *Escape Velocity: Override* (Ambrosia Software, 1998) from the classic
 
 - **Windows**, **Linux** (with the Steam Deck in mind) and **macOS** (Apple Silicon)
 - The original rules, or the same game with its bugs fixed
-- HD pictures you can turn on or off
+- HD pictures you can turn on in the preferences
 - Classic plug-ins, difficulty levels, and mouse, keyboard or controller
 
 Pilots are saved beside the game, in its `Saves` folder. On Linux they are in `~/.local/share/EVOverride`.
@@ -75,7 +75,7 @@ Run `git pull`, then build again. If the build says that the engine has changed,
 
 ## Plug-ins
 
-Press M on the Main Screen and choose **Open Mods Folder**. Put classic Override plug-ins (`.rsrc` files) there, start the game again, and switch them on with M. Plug-ins that interfere with each other can't be on together. Third-party plug-ins belong to their authors and aren't in this repository.
+Click **Mods** on the Main Screen (or press M) and choose **Open Mods Folder**. Put classic Override plug-ins (`.rsrc` files) there, start the game again, and switch them on there. Plug-ins that interfere with each other can't be on together. Third-party plug-ins belong to their authors and aren't in this repository.
 
 ## What is here
 

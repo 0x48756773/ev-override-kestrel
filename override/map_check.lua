@@ -282,7 +282,7 @@ local function layoutLines(view)
     for _, id in ipairs(view.order) do
         local x, y = windowPoint(view, id)
         lines[#lines + 1] = string.format("system %d %d %d %s", id, x, y,
-            StarMap.category(view.galaxy.systems[id], view.known[id], view.isHostile))
+            StarMap.category(view.galaxy.systems[id], view.known[id], view.standing))
     end
     for _, pair in ipairs(view.links) do
         local ax, ay = windowPoint(view, pair[1])

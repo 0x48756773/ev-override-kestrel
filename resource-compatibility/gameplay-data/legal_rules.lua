@@ -138,9 +138,64 @@ function LegalRules:adjust(pilot, systemId, delta)
     return self:setRecord(pilot, systemId, self:record(pilot, systemId) + delta)
 end
 
--- Every system the government controls. For mission CompGovt and CompReward (WP3.5) and penalties (WP4).
+-- A legal event (PowerPC 0x1005C5CC and 0x1005C654): the player disabled, boarded or killed something of government
+-- source in the system. kind: as for penalty. How much it costs depends on what the system's government thinks of the
+-- source: its own or an ally's ship costs the full penalty and a stranger's half, but an enemy's or a xenophobe's
+-- raises the record by half the system's own penalty. It spreads along the links, 0.65 as strong at each jump.
+function LegalRules:event(pilot, systemId, source, kind)
+    source = source or -1
+    local sourcePenalty, sourceXeno = self:penalty(source, kind), self:hasFlag(source, "xenophobic")
+    local function penalty(dest)
+        if dest < 128 then
+            if source < 128 then return self:penalty(128, kind) * 0.5 end
+            return sourcePenalty * (sourceXeno and -0.5 or 0.25)
+        end
+        if dest == source then return sourcePenalty end
+        local destPenalty = self:penalty(dest, kind)
+        if source < 128 then
+            if self:hasFlag(dest, "xenophobic") then return -destPenalty * 0.5 end
+            return self:hasFlag(dest, "attacksCriminalsAbroad") and destPenalty * 0.5 or 0
+        end
+        if sourceXeno or self:isEnemy(source, dest) or self:isEnemy(dest, source) then return -destPenalty * 0.5 end
+        if self:isAlly(source, dest) or self:isAlly(dest, source) then return sourcePenalty end
+        return sourcePenalty * 0.5
+    end
+    local function truncate(n) return n < 0 and math.ceil(n) or math.floor(n) end
+    local seen = {}
+    local function visit(id, factor)
+        if seen[id] then return end
+        seen[id] = true
+        local system = self.systems[id]
+        local delta = penalty(system.fields.Govt) * factor
+        if math.abs(delta) < 1 then return end
+        local nextRecord = (truncate(self:record(pilot, id) - delta) + 32768) % 65536 - 32768
+        self:setRecord(pilot, id, math.max(-32000, math.min(32000, nextRecord)))
+        for _, link in ipairs(system.links or {}) do visit(link.systemId, factor * 0.65) end
+    end
+    visit(systemId, 1)
+end
+
+-- Every system the government controls. For mission CompGovt and CompReward (WP3.5).
 function LegalRules:adjustGovernment(pilot, govtId, delta)
     for _, systemId in ipairs(self.systemsByGovernment[govtId] or {}) do self:adjust(pilot, systemId, delta) end
+end
+
+-- A completed mission's CompReward (PowerPC 0x1004BA48): all of it in the government's own systems, half in its allies',
+-- and half off in its enemies'. Unlike an event it reaches every system. Failing and aborting touch only the
+-- government's own (0x1004C300, 0x1004FA88: adjustGovernment).
+function LegalRules:missionReward(pilot, govtId, reward)
+    for _, systemId in ipairs(self.systemIds) do
+        local dest = self.systems[systemId].fields.Govt
+        local change
+        if dest == govtId then change = reward
+        elseif dest < 128 then change = nil
+        elseif self:isEnemy(govtId, dest) or self:isEnemy(dest, govtId) then change = -0.5 * reward
+        elseif self:isAlly(govtId, dest) or self:isAlly(dest, govtId) then change = 0.5 * reward end
+        if change then
+            local record = self:record(pilot, systemId) + change
+            self:setRecord(pilot, systemId, record < 0 and math.ceil(record) or math.floor(record))
+        end
+    end
 end
 
 -- Override Bible, oütf ModType 21 and mïsn PayVal −10128…: clean the legal record with a government, or with
@@ -184,7 +239,7 @@ end
 
 -- Whether the system's warships attack the player (gövt Flags and CrimeTol, "the maximum amount of evilness the
 -- player can accumulate before warships of this govt start to beat on him"). Independent systems are not hostile.
--- The map draws these systems red.
+-- The map has its own rule (mapStanding).
 function LegalRules:isHostile(pilot, systemId)
     local govt = self:systemGovernment(systemId)
     if not govt then return false end
@@ -199,4 +254,22 @@ function LegalRules:landingRefusal(pilot, object)
     if self:record(pilot, object.fields.System) >= object.fields.MinCoolness then return nil end
     return band(object.fields.Flags, LegalRules.stationFlag) ~= 0 and LegalRules.dockingDenied
         or LegalRules.landingDenied
+end
+
+-- The original's map colour for an explored, inhabited system (PowerPC 0x1005B9F4, CODE 1 +0x2CFB0), as the name of its
+-- star_map.lua colour. Over the inhabited stellars the player can land on: "dominated" (green) if the player dominates
+-- one; else, if one refuses the player, "hostile" (red) with a record below 0 and "restricted" (orange) with any
+-- other; else nil (blue). CrimeTol plays no part. dominated(stellar): whether the player dominates it.
+function LegalRules:mapStanding(pilot, system, dominated)
+    local standing
+    for _, object in ipairs(system.objects) do
+        local flags = object.fields.Flags
+        if band(flags, 0x01) ~= 0 and band(flags, 0x20) == 0 then
+            if dominated(object) then return "dominated" end
+            if self:landingRefusal(pilot, object) then
+                standing = self:record(pilot, object.fields.System) < 0 and "hostile" or "restricted"
+            end
+        end
+    end
+    return standing
 end

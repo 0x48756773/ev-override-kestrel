@@ -3,7 +3,7 @@ M3Career = {}
 M3Career.__index = M3Career
 
 function M3Career.new(directory)
-    return setmetatable({ directory = directory, number = 0, name = "meridian" }, M3Career)
+    return setmetatable({ directory = directory, number = 0, name = "meridian", fuelSpent = 0 }, M3Career)
 end
 
 function M3Career:send(phase, command, capture)
@@ -145,15 +145,15 @@ function M3Career:go(c, id)
     local path = assert(shortest(c, object.fields.System), "No visible route to " .. object.name)
     for index = 2, #path do
         local remainingJumps = #path - index + 1
-        if not c.port() and c.pilot.fuel < math.min(c.stats().Fuel, remainingJumps * Hyperspace.fuelPerJump) then
-            local fuel = refuelPort(c, c.galaxy.systems[c.pilot.systemId])
-            if fuel then
-                local port = self:land(c, fuel)
-                -- WP6.27: landing no longer refuels, as in the original; Refuel Ship buys the fuel.
-                if port.refuel and not port.refuel.hidden then
-                    self:button("refuel-" .. fuel, port.refuel)
-                    waitFor(function() return c.pilot.fuel >= c.stats().Fuel or c.pilot.credits <= 0 end)
-                end
+        if c.pilot.fuel < math.min(c.stats().Fuel, remainingJumps * Hyperspace.fuelPerJump) then
+            local fuel = not c.port() and refuelPort(c, c.galaxy.systems[c.pilot.systemId])
+            local port = c.port() or fuel and self:land(c, fuel)
+            -- WP6.27: landing no longer refuels, as in the original; Refuel Ship buys the fuel.
+            if port and port.refuel and not port.refuel.hidden then
+                local credits = c.pilot.credits
+                self:button("refuel-" .. port.object.id, port.refuel)
+                waitFor(function() return c.pilot.fuel >= c.stats().Fuel or c.pilot.credits <= 0 end)
+                self.fuelSpent = self.fuelSpent + credits - c.pilot.credits
             end
         end
         self:jump(c, path[index])
@@ -346,11 +346,11 @@ function M3Career:complete(c, offer)
     end
     assert(instance, "Accepted mission is missing from tracker")
     if instance.details.travelId then self:go(c, instance.details.travelId) end
-    local credits, legal = pilot.credits, copy(pilot.legal)
+    local credits, legal, fuelSpent = pilot.credits, copy(pilot.legal), self.fuelSpent
     self:go(c, instance.details.destinationId)
     assert(pilot.tracker:status(instance.instanceId) == "completed", "Mission did not complete")
     local fields = offer.mission.fields
-    assert(pilot.credits == credits + fields.PayVal, "Incorrect mission payment")
+    assert(pilot.credits == credits + fields.PayVal - (self.fuelSpent - fuelSpent), "Incorrect mission payment")
     if fields.CompGovt >= 0 then
         for id, system in pairs(c.galaxy.systems) do
             if system.fields.Govt == 128 + fields.CompGovt then
@@ -403,7 +403,8 @@ function M3Career:exchange(c, action, commodities, capture)
                 c.trade.commodities[commodity].name, base, level, delta, expected))
         end
     end
-    assert(#view.rows == nextRow - 1)
+    -- WP5.5: special goods follow the ordinary commodities.
+    for row = nextRow, #view.rows do assert(not c.trade.commodities[view.rows[row].commodity]) end
     for _, commodity in ipairs(commodities) do
         local row = assert(rowByCommodity[commodity])
         if row ~= view.selected then

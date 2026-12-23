@@ -180,7 +180,13 @@ function MainScreenCheck.new(c)
         waitFor(function() return c.prefs().preview.playingCount > 0 end, "the volume preview")
         request("prefs-close", nil, nil, "key Escape")
         waitFor(ready, "the preferences to close")
-        -- M: the Mod Manager; Escape closes it.
+        -- The Mods button opens the Mod Manager, and Escape closes it. So does the M key, below.
+        local button = MainScreen.current.modsButton
+        waitFor(function() return not button.hidden end, "the Mods button")
+        request("mods-button", button.position.x + button.size.width / 2, button.position.y + button.size.height / 2)
+        waitFor(function() return c.mods() end, "the Mods button to open the Mod Manager")
+        request("mods-button-close", nil, nil, "key Escape")
+        waitFor(function() return not c.mods() and ready() and not button.hidden end, "the Mod Manager to close")
         request("mods", nil, nil, "key M")
         waitFor(function() return c.mods() end, "the Mod Manager")
         -- WP6.4f: run.ps1 made three plug-ins, of which Alpha and Beta clash. The M isn't typed into the search. Space

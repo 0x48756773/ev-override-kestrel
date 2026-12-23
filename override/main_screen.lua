@@ -263,7 +263,7 @@ options:
   heldKeys()      -> { option, command, capsLock, f, control } for About's branches (0x10042628)
   forklift()      -> run the forklift unlock (0x10046348); returns whether it was granted
   haiku(done)     -> show the haikus (X), then call done()
-  mods(done)      -> show the Mod Manager (M, a port addition), then call done()
+  mods(done)      -> show the Mod Manager (M or the Mods button, a port addition), then call done()
   animate         -> run the opening animation now (startup, after About, back from flight)
   titleMusic      -> the playing title music, stopped by Enter Ship and About
   intro()         -> whether Enter Ship owes the loaded pilot its intro screen (a pilot new this session)
@@ -425,6 +425,17 @@ function MainScreen.install(options)
             "Override Bible (B)", ClassicDialog.font(13), openBible)
         options.bibleButton.hidden = true
         handle.bibleButton = options.bibleButton
+        place(width, height)
+    end
+    local function openMods()
+        if busy or animation or overlay or handle.phase ~= "ready" then return end
+        busy = true
+        options.mods(function() busy = false; handle.busyKey = nil end, handle)
+    end
+    if options.mods then
+        handle.modsButton = ClassicDialog.textButton(root, { x = 342, y = 571, width = 148, height = 25 },
+            "Mods (M)", ClassicDialog.font(13), openMods)
+        handle.modsButton.hidden = true
         place(width, height)
     end
     local function showOverlay(entity)
@@ -661,11 +672,7 @@ function MainScreen.install(options)
             options.haiku(function() busy = false; handle.busyKey = nil end, handle)
             return
         end
-        if event.key == Key.M and options.mods then
-            busy = true
-            options.mods(function() busy = false; handle.busyKey = nil end, handle)
-            return
-        end
+        if event.key == Key.M and options.mods then openMods() return end
         for name, item in pairs(MainScreen.keys) do
             if event.key == Key[name] then act(item) return end
         end
@@ -675,6 +682,7 @@ function MainScreen.install(options)
         local now = scene.currentTime
         if options.update then options.update(now) end
         if handle.bibleButton then handle.bibleButton.hidden = busy or animation ~= nil or overlay ~= nil end
+        if handle.modsButton then handle.modsButton.hidden = busy or animation ~= nil or overlay ~= nil end
         if animation then stepAnimation(now) end
         if overlay and overlay.kind == "credits" then
             if overlay.music then overlay.music.step() end

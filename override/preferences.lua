@@ -42,12 +42,15 @@ local displayVersion = 7
 local vsyncVersion = 8
 -- Version 10 adds the gamepad's settings (WP6.7, a port addition); earlier files load with Controller.defaults.
 local controllerVersion = 10
--- Version 11 adds the HD Remaster switch (WP6.29, a port addition); earlier files load with it on.
+-- Version 11 adds the HD Remaster switch (WP6.29, a port addition); it is off by default,
+-- and earlier files load with it off.
 local hdVersion = 11
 
+-- EVO_HD=1 is run.ps1 -HD: the checks that look at the HD pictures start with them on.
 function Preferences.defaults()
     local result = { mode = "original", volume = 3, speed = 100, introMusic = true, mouseSelect = true,
-        displayMode = "fullscreen", flightScale = 0, vsync = true, flightExtras = false, backgroundMute = true, hdRemaster = true,
+        displayMode = "fullscreen", flightScale = 0, vsync = true, flightExtras = false, backgroundMute = true,
+        hdRemaster = os.getenv("EVO_HD") == "1",
         keys = {}, pad = Controller.defaults(Preferences.controls) }
     for _, control in ipairs(Preferences.controls) do
         result.keys[control[2]] = control[4] or Preferences.classicDefaults[control[1] - 2]
@@ -119,7 +122,7 @@ local function encode(settings, version)
         lines[#lines + 1] = "flight-extras " .. (settings.flightExtras and "1" or "0")
         lines[#lines + 1] = "background-mute " .. (settings.backgroundMute == false and "0" or "1")
     end
-    if version >= hdVersion then lines[#lines + 1] = "hd-remaster " .. (settings.hdRemaster == false and "0" or "1") end
+    if version >= hdVersion then lines[#lines + 1] = "hd-remaster " .. (settings.hdRemaster and "1" or "0") end
     local count = controlCounts[version]
     for i = 1, count do
         local action = Preferences.controls[i][2]
@@ -174,7 +177,7 @@ function Preferences.decode(text, available)
         backgroundMute = (read() or ""):match("^background%-mute ([01])$")
         if not flightExtras or not backgroundMute then return nil, "Invalid preference values" end
     end
-    local hd = "1"
+    local hd = "0"
     if version >= hdVersion then
         hd = (read() or ""):match("^hd%-remaster ([01])$")
         if not hd then return nil, "Invalid preference values" end

@@ -88,7 +88,8 @@ end
 
 function FlightCommunications:landingRefusal(stellar)
     local c = self.options
-    if Rules.dominated(c.pilot, stellar) or Rules.cleared(self.clearance, stellar.id, c.traffic.epoch, self.frame) then return end
+    if Rules.dominated(c.pilot, stellar) or Rules.cleared(self.clearance, stellar.id, c.traffic.epoch, self.frame)
+        or Rules.missionLanding(c.pilot, stellar) then return end
     return c.legal:landingRefusal(c.pilot, stellar)
 end
 
@@ -313,7 +314,7 @@ function FlightCommunications:openStellar(stellar)
     local price = Rules.stellarPrice(c.pilot.credits, flags, self.random)
     if self.stellarRoll == nil then self.stellarRoll = self.random(100) end
     self.session = { stellar = stellar, pick = pick, price = price,
-        refused = c.legal:landingRefusal(c.pilot, stellar) ~= nil,
+        refused = c.legal:landingRefusal(c.pilot, stellar) ~= nil and not Rules.missionLanding(c.pilot, stellar),
         bribable = Rules.stellarCanBribe(government, flags, self.stellarRoll) }
     if self.session.refused and not Rules.dominated(c.pilot, stellar) then self:reply(3000, 2)
     else self:reply(3002, 0, stellar.name .. ".") end
@@ -692,7 +693,8 @@ end
 
 function FlightCommunications:step(frame)
     local c = self.options
-    if frame ~= self.frame then
+    -- There is no frame until the flight's first step, but the land key can already have put up a notice.
+    if frame and frame ~= self.frame then
         self.frame = frame
         if self.noticeEnd and self.noticeEnd <= frame then
             self:clearNotice()

@@ -191,7 +191,7 @@ Pilots, preferences and plug-ins are in your home folder, under Library/Applicat
 To get there in Finder, choose Go > Go to Folder and enter:
 ~/Library/Application Support/EVOverride
 
-Plug-ins: press M on the Main Screen to switch them on and set their order. Changes apply the next
+Plug-ins: click Mods on the Main Screen (or press M) to switch them on and set their order. Changes apply the next
 time the game starts. Those that come with the game start switched off, and plug-ins that interfere with
 each other can't be on together. To add your own, put classic .rsrc plug-ins in the Mods folder there.
 

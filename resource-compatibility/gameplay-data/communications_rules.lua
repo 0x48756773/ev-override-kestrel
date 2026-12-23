@@ -78,44 +78,22 @@ function Rules.demandTribute(pilot, stellar, demanded, live)
     return "defend", 6, live == 0 and Rules.defenseWave(stellar.fields.DefCount, remaining, 0) or 0
 end
 
-local function truncate(n)
-    return n < 0 and math.ceil(n) or math.floor(n)
-end
-
--- PowerPC 0x1005C5CC and 0x1005C654, legal event 3.
+-- PowerPC 0x10010F70: a demand first cuts the record below the stellar's MinCoolness, then raises legal event 3.
 function Rules.tributePenalty(legal, pilot, stellar, events)
-    local systemId, source = stellar.fields.System, stellar.fields.Govt
+    local systemId = stellar.fields.System
     local cap = stellar.fields.MinCoolness - 1
     if legal:record(pilot, systemId) > cap then legal:setRecord(pilot, systemId, cap) end
-    if events == 0 then return end
-    local sourcePenalty = legal:penalty(source, "Kill")
-    local sourceXeno = legal:hasFlag(source, "xenophobic")
-    local function penalty(dest)
-        if dest < 128 then
-            if source < 128 then return legal:penalty(128, "Kill") * 0.5 end
-            return sourcePenalty * (sourceXeno and -0.5 or 0.25)
-        end
-        if dest == source then return sourcePenalty end
-        local destPenalty = legal:penalty(dest, "Kill")
-        if source < 128 then
-            if legal:hasFlag(dest, "xenophobic") then return -destPenalty * 0.5 end
-            return legal:hasFlag(dest, "attacksCriminalsAbroad") and destPenalty * 0.5 or 0
-        end
-        if sourceXeno or legal:isEnemy(source, dest) or legal:isEnemy(dest, source) then return -destPenalty * 0.5 end
-        if legal:isAlly(source, dest) or legal:isAlly(dest, source) then return sourcePenalty end
-        return sourcePenalty * 0.5
+    for _ = 1, events do legal:event(pilot, systemId, stellar.fields.Govt, "Kill") end
+end
+
+-- PowerPC 0x10027830 (the land key): an active mission's travel or return stellar clears the player to land, whatever
+-- the legal record.
+function Rules.missionLanding(pilot, stellar)
+    for _, instance in pairs(pilot.tracker and pilot.tracker.instances or {}) do
+        local details = instance.status == "active" and instance.details
+        if details and (details.travelId == stellar.id or details.destinationId == stellar.id) then return true end
     end
-    local function visit(id, factor, seen)
-        if seen[id] then return end
-        seen[id] = true
-        local system = legal.systems[id]
-        local delta = penalty(system.fields.Govt) * factor
-        if math.abs(delta) < 1 then return end
-        local nextRecord = (truncate(legal:record(pilot, id) - delta) + 32768) % 65536 - 32768
-        legal:setRecord(pilot, id, math.max(-32000, math.min(32000, nextRecord)))
-        for _, link in ipairs(system.links or {}) do visit(link.systemId, factor * 0.65, seen) end
-    end
-    for _ = 1, events do visit(systemId, 1, {}) end
+    return false
 end
 
 -- PowerPC 0x1006F150 checks only when traffic enters after a launch or jump.
