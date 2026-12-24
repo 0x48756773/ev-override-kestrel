@@ -219,8 +219,9 @@ function M3Career:information(c, checkpoint)
         assert(MissionTracker.writeSaveText(file, string.format("%d %d %d %d", x, y, width, height)))
     end
     if checkpoint then
-        local title = c.port().title.position
-        comparison("port", title.x, title.y, 200, 60)
+        local port = c.port()
+        local picture = port.itemFrames[Spaceport.items.picture]
+        comparison("port", port.left + picture.x, port.top + picture.y, picture.width, picture.height)
     end
     self:key("open-mission-info", "I", checkpoint and "career-checkpoint-port.png")
     local missionInfo = waitFor(function() return c.kind() == "info" and c.missionView() end)
@@ -330,6 +331,9 @@ function M3Career:market(c, kind, atEarth, tanks)
         assert(figures.cost == hull.fields.Cost and figures.tradeIn == math.floor((oldHull.fields.Cost + addedTankValue) / 4))
         assert(figures.price <= previous, "Career cannot yet afford the Cargo Transporter")
         self:click("buy-ship", view, view.itemFrames[ui.items.buy], "career-shipyard-quote.png")
+        -- WP6.1d: the shipyard asks for the new ship's name first. Enter keeps the one it offers.
+        waitFor(c.naming)
+        self:key("name-ship", "Enter")
         waitFor(function() return c.ship().id == hull.id end)
         assert(c.pilot.credits == previous - figures.price and c.pilot.shipId == hull.id)
         print(string.format("M3_SHIP bought %s list %d, trade-in %d, paid %d", hull.name, figures.cost, figures.tradeIn, figures.price))
@@ -466,6 +470,13 @@ function M3Career:writeResumePlan(c, preferred)
     local lines = { "EVO-M3-RESUME", "port " .. targetId }
     local elapsed = Hyperspace.travelDays(c.ship().fields.Mass, c.stats().jumpDays)
     lines[#lines + 1] = "days " .. elapsed * (#path - 1)
+    -- WP6.10: a ship arrives at top speed. Milliseconds to coast, then of Down to turn it round and of Up to slow it to
+    -- 30 px/s, about 200 px before the centre. Braking early would let a small sideways push carry it past the port.
+    local rates, rate = c.body.rates, DamageRules.framesPerSecond
+    local speed = rates.speed * rate
+    local turn, brake = 180 / (rates.turn * rate) + 0.3, (speed - 30) / (rates.acceleration * rate * rate)
+    local coast = (Hyperspace.jump.arrivalRadius - 200 - brake * (speed + 30) / 2) / speed - turn - 0.5
+    lines[#lines + 1] = string.format("brake %d %d %d", math.max(0, coast) * 1000, turn * 1000, brake * 1000)
     for index = 2, #path do
         local from, tabs = c.galaxy.systems[path[index - 1]], nil
         local visible = 0
@@ -486,6 +497,10 @@ end
 
 function M3Career:play(c)
     local pilot = c.pilot
+    if os.getenv("EVO_M3_CHECKPOINT") then
+        waitFor(c.port)
+        return self:checkpoint(c)
+    end
     assert(pilot.name == self.name and pilot.credits == 10000 and pilot.days == 0 and not pilot.portId)
     assert(assert(MissionTracker.readSaveText(c.savePath)):match("^EVO%-PILOT 6 "))
     self:land(c, 128)
@@ -514,6 +529,9 @@ function M3Career:play(c)
     self:market(c, "shipyard", false)
     self:complete(c, self:bar(c, 206))
     self:go(c, 128)
+    -- This career's budget is from when landing refuelled for nothing, so it gets back what its fuel has cost.
+    print(string.format("M3_SCAFFOLD returned %d credits spent on fuel", self.fuelSpent))
+    pilot.credits = pilot.credits + self.fuelSpent
     self:market(c, "shipyard", true)
     self:market(c, "outfitter", true, 1)
     self:exchange(c, "buy", { 1 })
@@ -528,10 +546,15 @@ function M3Career:play(c)
         self:computer(c, function(offer) return offer.cargoType == 6 end)
     end
     self:go(c, 144)
-    self:writeResumePlan(c, passengerToResume and passengerToResume.travelId)
+    self:checkpoint(c, passengerToResume and passengerToResume.travelId)
+end
+
+-- The pilot is at Mars and saved. The resume step opens it again and flies on.
+function M3Career:checkpoint(c, preferred)
+    self:writeResumePlan(c, preferred)
     assert(c.pilot.portId == 144 and c.pilot.systemId == 128 and c.hud().hold ==
         string.format("Free hold  %d tons", CommodityTrade.freeHold(c.pilot, c.stats().Holds)))
-    assert(c.hud().credits == "Credits  " .. CommodityTrade.creditsText(c.pilot.credits))
+    assert(c.hud().credits == CombatPanelRules.credits(c.pilot.credits))
     assert(c.hud().shields == string.format("Shields  %d / %d", c.pilot.shields, c.stats().Shield))
     self:information(c, true)
     print("M3_CAREER_CHECKPOINT_OK")

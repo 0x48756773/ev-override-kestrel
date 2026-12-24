@@ -607,7 +607,7 @@ index 67f4dbd4..4363d5aa 100644
 \ No newline at end of file
 +}
 diff --git a/sdk/libs/libKestrel/CMakeLists.txt b/sdk/libs/libKestrel/CMakeLists.txt
-index 5ec01553..5932ff0b 100644
+index 5ec01553..2d212c06 100644
 --- a/sdk/libs/libKestrel/CMakeLists.txt
 +++ b/sdk/libs/libKestrel/CMakeLists.txt
 @@ -59,7 +59,7 @@ set(KESTREL_INC_DIRS
@@ -624,7 +624,7 @@ index 5ec01553..5932ff0b 100644
      find_package(Freetype REQUIRED)
  
 -    set(KESTREL_LIBS ${KESTREL_LIBS} GLEW::GLEW freetype glfw)
-+    set(KESTREL_LIBS ${KESTREL_LIBS} GLEW::GLEW freetype glfw dbghelp)
++    set(KESTREL_LIBS ${KESTREL_LIBS} GLEW::GLEW freetype glfw dbghelp winhttp)
      set(KESTREL_INC_DIRS ${KESTREL_INC_DIRS} ${GLEW_INCLUDE_DIRS} ${FREETYPE_INCLUDE_DIRS} ${GLFW3_INCLUDE_DIRS})
  
      file(GLOB_RECURSE KESTREL_SOURCES
@@ -2559,7 +2559,7 @@ index 6f7e6d7f..e46e1298 100644
  }
 \ No newline at end of file
 diff --git a/sdk/libs/libKestrel/graphics/renderer/common/lua_api.cpp b/sdk/libs/libKestrel/graphics/renderer/common/lua_api.cpp
-index 6e8166a3..b107b758 100644
+index 6e8166a3..c6ee5fe2 100644
 --- a/sdk/libs/libKestrel/graphics/renderer/common/lua_api.cpp
 +++ b/sdk/libs/libKestrel/graphics/renderer/common/lua_api.cpp
 @@ -23,6 +23,11 @@
@@ -2583,7 +2583,7 @@ index 6e8166a3..b107b758 100644
  }
  
  auto kestrel::renderer::lua::api::time_since_last_frame() -> float
-@@ -52,3 +57,30 @@ auto kestrel::renderer::lua::api::requires_new_frame() -> bool
+@@ -52,3 +57,35 @@ auto kestrel::renderer::lua::api::requires_new_frame() -> bool
  {
      return kestrel::renderer::frame_render_required();
  }
@@ -2598,6 +2598,11 @@ index 6e8166a3..b107b758 100644
 +auto kestrel::renderer::lua::api::save_screenshot(const std::string& path) -> void
 +{
 +    renderer::request_screenshot(path);
++}
++
++auto kestrel::renderer::lua::api::set_screen_tint(double red, double green, double blue) -> void
++{
++    renderer::set_screen_tint(static_cast<float>(red), static_cast<float>(green), static_cast<float>(blue));
 +}
 +
 +auto kestrel::renderer::lua::api::set_background_muted(bool muted) -> void
@@ -2615,10 +2620,10 @@ index 6e8166a3..b107b758 100644
 +    return sound::manager::shared_manager().volume();
 +}
 diff --git a/sdk/libs/libKestrel/graphics/renderer/common/lua_api.hpp b/sdk/libs/libKestrel/graphics/renderer/common/lua_api.hpp
-index 0a0a37b8..5ad485fc 100644
+index 0a0a37b8..98239823 100644
 --- a/sdk/libs/libKestrel/graphics/renderer/common/lua_api.hpp
 +++ b/sdk/libs/libKestrel/graphics/renderer/common/lua_api.hpp
-@@ -29,6 +29,13 @@ namespace kestrel::renderer::lua
+@@ -29,6 +29,16 @@ namespace kestrel::renderer::lua
      {
          has_lua_api;
  
@@ -2628,12 +2633,15 @@ index 0a0a37b8..5ad485fc 100644
 +        lua_function(setSoundVolume, Available_0_9) auto set_sound_volume(double volume) -> void;
 +        lua_getter(soundVolume, Available_0_9) auto sound_volume() -> double;
 +
++        // WP6.37. Every colour drawn becomes its lightness times this one. Black, the default, draws them as they are.
++        lua_function(setScreenTint, Available_0_9) auto set_screen_tint(double red, double green, double blue) -> void;
++
 +        lua_getter(scrollPosition, Available_0_9) auto scroll_position() -> double;
          lua_getter(lastFrameTime, Available_0_8) auto last_frame_time() -> float;
          lua_getter(effectiveFrameRate, Available_0_8) auto effective_frame_rate() -> std::uint32_t;
          lua_getter(timeSinceLastFrame, Available_0_8) auto time_since_last_frame() -> float;
 diff --git a/sdk/libs/libKestrel/graphics/renderer/common/renderer.cpp b/sdk/libs/libKestrel/graphics/renderer/common/renderer.cpp
-index 5e610805..04ae0636 100644
+index 5e610805..0bedb6b4 100644
 --- a/sdk/libs/libKestrel/graphics/renderer/common/renderer.cpp
 +++ b/sdk/libs/libKestrel/graphics/renderer/common/renderer.cpp
 @@ -20,6 +20,7 @@
@@ -2797,7 +2805,7 @@ index 5e610805..04ae0636 100644
  }
  
  auto kestrel::renderer::resync_clock() -> void
-@@ -226,11 +296,42 @@ auto kestrel::renderer::resync_clock() -> void
+@@ -226,11 +296,54 @@ auto kestrel::renderer::resync_clock() -> void
  
  // MARK: - Draw Calls
  
@@ -2814,6 +2822,18 @@ index 5e610805..04ae0636 100644
 +auto kestrel::renderer::request_screenshot(const std::string& path) -> void
 +{
 +    if (s_renderer_api.context) s_renderer_api.context->request_screenshot(path);
++}
++
++static std::array<float, 4> s_screen_tint { 0.f, 0.f, 0.f, 0.f };
++
++auto kestrel::renderer::set_screen_tint(float red, float green, float blue) -> void
++{
++    s_screen_tint = { red, green, blue, red > 0.f || green > 0.f || blue > 0.f ? 1.f : 0.f };
++}
++
++auto kestrel::renderer::screen_tint() -> const std::array<float, 4>&
++{
++    return s_screen_tint;
 +}
 +
 +// Cumulative wheel position lets each scene take its own baseline without consuming other input.
@@ -2841,7 +2861,7 @@ index 5e610805..04ae0636 100644
      s_renderer_api.frame_start_time = rtc::clock::global().current();
  
      s_renderer_api.drawing_buffer->set_camera(camera);
-@@ -242,10 +343,7 @@ auto kestrel::renderer::start_frame(struct camera &camera, bool imgui) -> void
+@@ -242,10 +355,7 @@ auto kestrel::renderer::start_frame(struct camera &camera, bool imgui) -> void
  auto kestrel::renderer::end_frame() -> void
  {
      flush_frame();
@@ -2853,7 +2873,7 @@ index 5e610805..04ae0636 100644
  }
  
  auto kestrel::renderer::flush_frame() -> void
-@@ -277,8 +375,9 @@ auto kestrel::renderer::draw_quad(const std::shared_ptr<graphics::texture> &text
+@@ -277,8 +387,9 @@ auto kestrel::renderer::draw_quad(const std::shared_ptr<graphics::texture> &text
  
      auto texture_slot = buffer->push_texture(texture);
  
@@ -2865,7 +2885,7 @@ index 5e610805..04ae0636 100644
  
      auto uv_x = tex_coords.origin().x();
      auto uv_y = tex_coords.origin().y();
-@@ -314,8 +413,9 @@ auto kestrel::renderer::draw_line(const math::point &p,
+@@ -314,8 +425,9 @@ auto kestrel::renderer::draw_line(const math::point &p,
      buffer->set_blend(mode);
      buffer->set_shader(new_shader);
  
@@ -2877,7 +2897,7 @@ index 5e610805..04ae0636 100644
  
      auto delta = end - start;
      auto width = weight / 2.f;
-@@ -391,6 +491,5 @@ auto kestrel::renderer::last_frame_time() -> float
+@@ -391,6 +503,5 @@ auto kestrel::renderer::last_frame_time() -> float
  
  auto kestrel::renderer::time_since_last_frame() -> float
  {
@@ -2888,7 +2908,7 @@ index 5e610805..04ae0636 100644
 +    return rtc::clock::duration(std::chrono::steady_clock::now() - s_renderer_api.frame_start_time).count();
 +}
 diff --git a/sdk/libs/libKestrel/graphics/renderer/common/renderer.hpp b/sdk/libs/libKestrel/graphics/renderer/common/renderer.hpp
-index ef51a8bd..59a15b62 100644
+index ef51a8bd..b3d429b0 100644
 --- a/sdk/libs/libKestrel/graphics/renderer/common/renderer.hpp
 +++ b/sdk/libs/libKestrel/graphics/renderer/common/renderer.hpp
 @@ -26,6 +26,7 @@
@@ -2899,7 +2919,7 @@ index ef51a8bd..59a15b62 100644
  #include <libKestrel/math/vec4.hpp>
  #include <libKestrel/graphics/types/color.hpp>
  #include <libKestrel/graphics/texture/texture.hpp>
-@@ -63,6 +64,30 @@ namespace kestrel::renderer
+@@ -63,6 +64,34 @@ namespace kestrel::renderer
      auto window_title() -> std::string;
      auto window_size() -> math::size;
  
@@ -2918,6 +2938,10 @@ index ef51a8bd..59a15b62 100644
 +    auto window_focused() -> bool;
 +    auto warp_pointer(const math::point& point) -> void;
 +    auto request_screenshot(const std::string& path) -> void;
++
++    // WP6.37. The tint is red, green, blue and whether it is on (1 or 0).
++    auto set_screen_tint(float red, float green, float blue) -> void;
++    [[nodiscard]] auto screen_tint() -> const std::array<float, 4>&;
 +
 +    auto record_scroll(double steps) -> void;
 +    auto scroll_position() -> double;
@@ -3329,18 +3353,46 @@ index 9819825a..727a0974 100644
  
  auto kestrel::renderer::metal::context::native_screen_size() const -> math::size
 diff --git a/sdk/libs/libKestrel/graphics/renderer/metal/default_shader.hpp b/sdk/libs/libKestrel/graphics/renderer/metal/default_shader.hpp
-index 43387052..87d0b22e 100644
+index 43387052..2e62509a 100644
 --- a/sdk/libs/libKestrel/graphics/renderer/metal/default_shader.hpp
 +++ b/sdk/libs/libKestrel/graphics/renderer/metal/default_shader.hpp
-@@ -35,7 +35,7 @@ namespace kestrel::renderer::metal
-             return in.color;
+@@ -32,12 +32,12 @@ namespace kestrel::renderer::metal
+ 
+     static constexpr const char *s_default_fragment_function {R"(
+         if (in.texture < 0) {
+-            return in.color;
++            return tinted(in.color, screen_tint);
          }
          else {
 -            constexpr sampler texture_sampler (mag_filter::linear, min_filter::linear);
 +            constexpr sampler texture_sampler (mag_filter::nearest, min_filter::linear);
              const float4 color_sample = in.color * float4(textures[in.texture].sample(texture_sampler, in.tex_coord));
-             return color_sample;
+-            return color_sample;
++            return tinted(color_sample, screen_tint);
          }
+     )"};
+ 
+@@ -142,9 +142,20 @@ namespace kestrel::renderer::metal
+             @@VERTEX_FUNCTION@@
+         }
+ 
++        // The colour's lightness times the tint, while there is one (WP6.37).
++        static float4 tinted(float4 color, float4 tint)
++        {
++            if (tint.a <= 0.0f) {
++                return color;
++            }
++            const float lightness = 0.5f * (max3(color.r, color.g, color.b) + min3(color.r, color.g, color.b));
++            return float4(tint.rgb * lightness, color.a);
++        }
++
+         // Fragment Function
+         fragment float4 fragment_shader(
+         	raster_data in [[stage_in]],
++        	constant float4 &screen_tint [[buffer(0)]],
+         	array<texture2d<half>, 31> textures [[texture(0)]]
+         ) {
+             @@FRAGMENT_FUNCTION@@
 diff --git a/sdk/libs/libKestrel/graphics/renderer/metal/macos.h b/sdk/libs/libKestrel/graphics/renderer/metal/macos.h
 index 0f5d56c0..182cd482 100644
 --- a/sdk/libs/libKestrel/graphics/renderer/metal/macos.h
@@ -3772,10 +3824,18 @@ index e1f7745f..ceeb9039 100644
          id<CAMetalDrawable> m_drawable { nullptr };
          id<MTLTexture> m_texture { nullptr };
 diff --git a/sdk/libs/libKestrel/graphics/renderer/metal/swap_chain.mm b/sdk/libs/libKestrel/graphics/renderer/metal/swap_chain.mm
-index 4d75246e..4e0079d1 100644
+index 4d75246e..2e0e20d2 100644
 --- a/sdk/libs/libKestrel/graphics/renderer/metal/swap_chain.mm
 +++ b/sdk/libs/libKestrel/graphics/renderer/metal/swap_chain.mm
-@@ -41,7 +41,8 @@ kestrel::renderer::metal::swap_chain::swap_chain()
+@@ -21,6 +21,7 @@
+ #include <libKestrel/graphics/renderer/metal/swap_chain.h>
+ #include <libKestrel/graphics/renderer/metal/constants.h>
+ #include <libKestrel/graphics/renderer/common/draw_buffer.hpp>
++#include <libKestrel/graphics/renderer/common/renderer.hpp>
+ #include <libKestrel/graphics/renderer/metal/texture.h>
+ #include <libKestrel/graphics/renderer/metal/shader.h>
+ #include <imgui/imgui.h>
+@@ -41,7 +42,8 @@ kestrel::renderer::metal::swap_chain::swap_chain()
  
  // MARK: - Frame Lifecycle
  
@@ -3785,7 +3845,7 @@ index 4d75246e..4e0079d1 100644
  {
      m_buffer_idx = 0;
  
-@@ -51,10 +52,11 @@ auto kestrel::renderer::metal::swap_chain::start(id<CAMetalDrawable> drawable, i
+@@ -51,10 +53,11 @@ auto kestrel::renderer::metal::swap_chain::start(id<CAMetalDrawable> drawable, i
      m_viewport_size = vector2(width, height);
      m_viewport_width = width;
      m_viewport_height = height;
@@ -3799,7 +3859,7 @@ index 4d75246e..4e0079d1 100644
      viewport.width = static_cast<double>(width);
      viewport.height = static_cast<double>(height);
      viewport.znear = 1.0;
-@@ -66,7 +68,8 @@ auto kestrel::renderer::metal::swap_chain::start(id<CAMetalDrawable> drawable, i
+@@ -66,7 +69,8 @@ auto kestrel::renderer::metal::swap_chain::start(id<CAMetalDrawable> drawable, i
      m_pass_descriptor.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
      m_pass_descriptor.colorAttachments[0].texture = m_texture;
  
@@ -3809,7 +3869,7 @@ index 4d75246e..4e0079d1 100644
      [m_command_encoder setViewport:viewport];
      [m_command_encoder setVertexBuffer:m_buffer[m_buffer_idx]
                                       offset:0
-@@ -77,12 +80,38 @@ auto kestrel::renderer::metal::swap_chain::start(id<CAMetalDrawable> drawable, i
+@@ -77,12 +81,38 @@ auto kestrel::renderer::metal::swap_chain::start(id<CAMetalDrawable> drawable, i
      m_buffer_next_vertex = 0;
  }
  
@@ -3849,7 +3909,17 @@ index 4d75246e..4e0079d1 100644
      m_command_encoder = nil;
  
      [m_command_buffer addCompletedHandler:^(id<MTLCommandBuffer> buffer) {
-@@ -128,9 +157,10 @@ auto kestrel::renderer::metal::swap_chain::draw(const draw_buffer *buffer) -> vo
+@@ -110,6 +140,9 @@ auto kestrel::renderer::metal::swap_chain::draw(const draw_buffer *buffer) -> vo
+                                length:sizeof(m_viewport_size)
+                               atIndex:constants::vertex_input_index::viewport_size];
+ 
++    const auto& tint = renderer::screen_tint();
++    [m_command_encoder setFragmentBytes:tint.data() length:sizeof(tint) atIndex:0];
++
+     std::size_t slots = buffer->texture_slots();
+     for (uint32_t i = 0; i < slots; ++i) {
+         auto texture_container = reinterpret_cast<renderer::metal::texture *>(buffer->texture(i).get());
+@@ -128,9 +161,10 @@ auto kestrel::renderer::metal::swap_chain::draw(const draw_buffer *buffer) -> vo
  auto kestrel::renderer::metal::swap_chain::start_imgui() -> void
  {
      ImGuiIO& io = ImGui::GetIO();
@@ -3863,7 +3933,7 @@ index 4d75246e..4e0079d1 100644
      io.DeltaTime = 1.0 / 50.0;
  
      ImGui_ImplMetal_NewFrame(m_pass_descriptor);
-@@ -140,7 +170,7 @@ auto kestrel::renderer::metal::swap_chain::start_imgui() -> void
+@@ -140,7 +174,7 @@ auto kestrel::renderer::metal::swap_chain::start_imgui() -> void
  auto kestrel::renderer::metal::swap_chain::finalize_imgui() -> void
  {
      ImGui::Render();
@@ -4556,6 +4626,47 @@ index 717d0788..2d9dc480 100644
 -}
 \ No newline at end of file
 +}
+diff --git a/sdk/libs/libKestrel/graphics/renderer/opengl/default_shader.hpp b/sdk/libs/libKestrel/graphics/renderer/opengl/default_shader.hpp
+index 411317b1..587beed2 100644
+--- a/sdk/libs/libKestrel/graphics/renderer/opengl/default_shader.hpp
++++ b/sdk/libs/libKestrel/graphics/renderer/opengl/default_shader.hpp
+@@ -90,10 +90,14 @@ namespace kestrel::renderer::opengl
+         in float v_tex_index;
+ 
+         uniform sampler2D u_textures[16];
++        uniform vec4 u_tint;
+ 
+         void main()
+         {
+             @@FRAGMENT_FUNCTION@@
++            if (u_tint.a > 0.0) {
++                color.rgb = u_tint.rgb * 0.5 * (max(color.r, max(color.g, color.b)) + min(color.r, min(color.g, color.b)));
++            }
+         }
+     )"};
+ }
+\ No newline at end of file
+diff --git a/sdk/libs/libKestrel/graphics/renderer/opengl/swap_chain.cpp b/sdk/libs/libKestrel/graphics/renderer/opengl/swap_chain.cpp
+index 4fc58273..c59ce252 100644
+--- a/sdk/libs/libKestrel/graphics/renderer/opengl/swap_chain.cpp
++++ b/sdk/libs/libKestrel/graphics/renderer/opengl/swap_chain.cpp
+@@ -20,6 +20,7 @@
+ 
+ #include <libKestrel/graphics/renderer/opengl/swap_chain.hpp>
+ #include <libKestrel/graphics/renderer/common/draw_buffer.hpp>
++#include <libKestrel/graphics/renderer/common/renderer.hpp>
+ #include <imgui/backends/imgui_impl_glfw.h>
+ #include <imgui/backends/imgui_impl_opengl3.h>
+ 
+@@ -65,6 +66,8 @@ auto kestrel::renderer::opengl::swap_chain::draw(const draw_buffer *buffer) -> v
+     auto projection_location = glGetUniformLocation(shader_id, "u_projection");
+     glUniformMatrix4fv(projection_location, 1, false, glm::value_ptr(m_projection));
+ 
++    glUniform4fv(glGetUniformLocation(shader_id, "u_tint"), 1, renderer::screen_tint().data());
++
+     glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
+     glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<GLsizei>(buffer->data_size()), buffer->data());
+ 
 diff --git a/sdk/libs/libKestrel/graphics/renderer/opengl/texture.cpp b/sdk/libs/libKestrel/graphics/renderer/opengl/texture.cpp
 index 9adb593e..3495d583 100644
 --- a/sdk/libs/libKestrel/graphics/renderer/opengl/texture.cpp
@@ -4917,10 +5028,10 @@ index 00000000..e67b4590
 +    }
 +}
 diff --git a/sdk/libs/libKestrel/kestrel.cpp b/sdk/libs/libKestrel/kestrel.cpp
-index d58a39f4..d5bc7231 100644
+index d58a39f4..7bc0a947 100644
 --- a/sdk/libs/libKestrel/kestrel.cpp
 +++ b/sdk/libs/libKestrel/kestrel.cpp
-@@ -1,643 +1,787 @@
+@@ -1,643 +1,808 @@
 -// Copyright (c) 2022 Tom Hancocks
 -//
 -// Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -5597,6 +5708,7 @@ index d58a39f4..d5bc7231 100644
 +#include <libKestrel/exceptions/bad_data_file_exception.hpp>
 +#include <libKestrel/ui/imgui/dockspace.hpp>
 +#include <libKestrel/task/async_queue.hpp>
++#include <libKestrel/system/update_check.hpp>
 +#include <libKestrel/sound/audio_manager.hpp>
 +#include <libKestrel/sandbox/file/files.hpp>
 +#include <libKestrel/lua/support/vector.hpp>
@@ -6078,6 +6190,26 @@ index d58a39f4..d5bc7231 100644
 +    diagnostics::crash_log::set_detail(text);
 +}
 +
++auto kestrel::start_update_check() -> void
++{
++    system::update_check::start();
++}
++
++auto kestrel::update_check_state() -> std::int32_t
++{
++    return static_cast<std::int32_t>(system::update_check::current_state());
++}
++
++auto kestrel::update_check_reply() -> std::string
++{
++    return system::update_check::reply();
++}
++
++auto kestrel::open_download_page() -> bool
++{
++    return system::update_check::open_download_page();
++}
++
 +auto kestrel::write_crash_log(const std::string& kind, const std::string& reason) -> std::string
 +{
 +    return diagnostics::crash_log::write(kind, reason);
@@ -6353,10 +6485,10 @@ index d58a39f4..d5bc7231 100644
 +    s_kestrel_session.runtime->purge();
 +}
 diff --git a/sdk/libs/libKestrel/kestrel.hpp b/sdk/libs/libKestrel/kestrel.hpp
-index f6d9e158..745f9e00 100644
+index f6d9e158..0f36d05d 100644
 --- a/sdk/libs/libKestrel/kestrel.hpp
 +++ b/sdk/libs/libKestrel/kestrel.hpp
-@@ -149,6 +149,31 @@ namespace lua_api(Kestrel, Available_0_8) kestrel
+@@ -149,6 +149,37 @@ namespace lua_api(Kestrel, Available_0_8) kestrel
  
      lua_function(scaleFactor, Available_0_8) auto scale() -> double;
  
@@ -6385,10 +6517,16 @@ index f6d9e158..745f9e00 100644
 +    lua_function(writeCrashLog, Available_0_9) auto write_crash_log(const std::string& kind, const std::string& reason) -> std::string;
 +    lua_function(testCrash, Available_0_9) auto test_crash(const std::string& kind) -> void;
 +
++    // The update check (system/update_check.hpp). The state is 0 idle, 1 running, 2 done or 3 failed.
++    lua_function(startUpdateCheck, Available_0_9) auto start_update_check() -> void;
++    lua_function(updateCheckState, Available_0_9) auto update_check_state() -> std::int32_t;
++    lua_function(updateCheckReply, Available_0_9) auto update_check_reply() -> std::string;
++    lua_function(openDownloadPage, Available_0_9) auto open_download_page() -> bool;
++
      lua_function(hasLaunchOption, Available_0_8) auto has_launch_option(const std::string& option) -> std::int32_t;
      lua_function(launchOptionCount, Available_0_8) auto launch_option_count() -> std::int32_t;
      lua_function(launchOptionAt, Available_0_8) auto launch_option_at(std::int32_t idx) -> std::string;
-@@ -188,6 +213,11 @@ namespace lua_api(Kestrel, Available_0_8) kestrel
+@@ -188,6 +219,11 @@ namespace lua_api(Kestrel, Available_0_8) kestrel
  
      // MARK: - Fonts
      auto bundled_font_named(const std::string& name) -> std::string;
@@ -7083,10 +7221,10 @@ index cfc40220..e8836483 100644
          std::string m_author;
 diff --git a/sdk/libs/libKestrel/sandbox/file/open_folder.cpp b/sdk/libs/libKestrel/sandbox/file/open_folder.cpp
 new file mode 100644
-index 00000000..1bcf9e18
+index 00000000..b8b959d7
 --- /dev/null
 +++ b/sdk/libs/libKestrel/sandbox/file/open_folder.cpp
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,37 @@
 +// EVO port (WP6.31): shows a folder in the system's file manager.
 +
 +#include <filesystem>
@@ -7101,13 +7239,7 @@ index 00000000..1bcf9e18
 +#   include <windows.h>
 +#   include <shellapi.h>
 +#else
-+#   include <cstdlib>
-+#   include <cstring>
-+#   include <spawn.h>
-+#   include <sys/wait.h>
-+#   include <thread>
-+#   include <vector>
-+extern char **environ;
++#   include <libKestrel/system/host_program.hpp>
 +#endif
 +
 +auto kestrel::sandbox::open_folder(const std::string& path) -> bool
@@ -7127,40 +7259,7 @@ index 00000000..1bcf9e18
 +    auto name = (folder.make_preferred() / "").wstring();
 +    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", name.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
 +#else
-+#   if defined(__APPLE__)
-+    std::string program = "/usr/bin/open";
-+#   else
-+    std::string program = "xdg-open";
-+#   endif
-+    auto name = folder.string();
-+    char *arguments[] = { program.data(), name.data(), nullptr };
-+
-+    // An AppImage points LD_LIBRARY_PATH at the libraries it carries, which the system's own programs must not load.
-+    // Its AppRun keeps the player's own value in EVO_HOST_LD_LIBRARY_PATH.
-+    std::vector<char *> environment;
-+    std::string libraries;
-+    const auto *host = std::getenv("EVO_HOST_LD_LIBRARY_PATH");
-+    for (auto entry = environ; *entry; ++entry) {
-+        if (!host || std::strncmp(*entry, "LD_LIBRARY_PATH=", 16) != 0) {
-+            environment.emplace_back(*entry);
-+        }
-+    }
-+    if (host && *host) {
-+        libraries = std::string("LD_LIBRARY_PATH=") + host;
-+        environment.emplace_back(libraries.data());
-+    }
-+    environment.emplace_back(nullptr);
-+
-+    pid_t child = 0;
-+    if (posix_spawnp(&child, program.c_str(), nullptr, nullptr, arguments, environment.data()) != 0) {
-+        return false;
-+    }
-+    // Collects the child when it ends, without holding the game up.
-+    std::thread([child] {
-+        int status = 0;
-+        waitpid(child, &status, 0);
-+    }).detach();
-+    return true;
++    return system::show_externally(folder.string());
 +#endif
 +}
 diff --git a/sdk/libs/libKestrel/sandbox/file/open_folder.hpp b/sdk/libs/libKestrel/sandbox/file/open_folder.hpp
@@ -8298,6 +8397,339 @@ index dfbd34fc..0b13382b 100644
          }
  
          virtual auto configure() -> void {}
+diff --git a/sdk/libs/libKestrel/system/host_program.cpp b/sdk/libs/libKestrel/system/host_program.cpp
+new file mode 100644
+index 00000000..cccba90e
+--- /dev/null
++++ b/sdk/libs/libKestrel/system/host_program.cpp
+@@ -0,0 +1,75 @@
++// EVO port: starts the system's own programs, on macOS and Linux.
++
++#if !defined(_WIN32)
++
++#include <cstdlib>
++#include <cstring>
++#include <fcntl.h>
++#include <spawn.h>
++#include <sys/wait.h>
++#include <thread>
++#include <unistd.h>
++#include <libKestrel/system/host_program.hpp>
++
++extern char **environ;
++
++auto kestrel::system::start_program(std::vector<std::string> arguments, int output) -> pid_t
++{
++    std::vector<char *> pointers;
++    for (auto& argument : arguments) {
++        pointers.emplace_back(argument.data());
++    }
++    pointers.emplace_back(nullptr);
++
++    // An AppImage points LD_LIBRARY_PATH at the libraries it carries, which the system's own programs must not load.
++    // Its AppRun keeps the player's own value in EVO_HOST_LD_LIBRARY_PATH.
++    std::vector<char *> environment;
++    std::string libraries;
++    const auto *host = std::getenv("EVO_HOST_LD_LIBRARY_PATH");
++    for (auto entry = environ; *entry; ++entry) {
++        if (!host || std::strncmp(*entry, "LD_LIBRARY_PATH=", 16) != 0) {
++            environment.emplace_back(*entry);
++        }
++    }
++    if (host && *host) {
++        libraries = std::string("LD_LIBRARY_PATH=") + host;
++        environment.emplace_back(libraries.data());
++    }
++    environment.emplace_back(nullptr);
++
++    posix_spawn_file_actions_t actions;
++    if (posix_spawn_file_actions_init(&actions) != 0) {
++        return 0;
++    }
++    auto ready = true;
++    if (output >= 0) {
++        ready = posix_spawn_file_actions_adddup2(&actions, output, STDOUT_FILENO) == 0
++             && posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) == 0;
++    }
++    pid_t child = 0;
++    if (!ready || posix_spawnp(&child, pointers[0], &actions, nullptr, pointers.data(), environment.data()) != 0) {
++        child = 0;
++    }
++    posix_spawn_file_actions_destroy(&actions);
++    return child;
++}
++
++auto kestrel::system::show_externally(const std::string& target) -> bool
++{
++#if defined(__APPLE__)
++    const auto child = start_program({ "/usr/bin/open", target });
++#else
++    const auto child = start_program({ "xdg-open", target });
++#endif
++    if (child == 0) {
++        return false;
++    }
++    // Collects the child when it ends, without holding the game up.
++    std::thread([child] {
++        int status = 0;
++        waitpid(child, &status, 0);
++    }).detach();
++    return true;
++}
++
++#endif
+diff --git a/sdk/libs/libKestrel/system/host_program.hpp b/sdk/libs/libKestrel/system/host_program.hpp
+new file mode 100644
+index 00000000..eded5d71
+--- /dev/null
++++ b/sdk/libs/libKestrel/system/host_program.hpp
+@@ -0,0 +1,21 @@
++// EVO port: starts the system's own programs, on macOS and Linux.
++
++#pragma once
++
++#if !defined(_WIN32)
++
++#include <string>
++#include <vector>
++#include <sys/types.h>
++
++namespace kestrel::system
++{
++    // Starts a program found on the PATH. output, when not -1, becomes its standard output. Returns its process ID, or 0.
++    // The caller collects it with waitpid.
++    [[nodiscard]] auto start_program(std::vector<std::string> arguments, int output = -1) -> pid_t;
++
++    // Shows a folder or a web page as the player's desktop would. False when that could not be started.
++    [[nodiscard]] auto show_externally(const std::string& target) -> bool;
++}
++
++#endif
+diff --git a/sdk/libs/libKestrel/system/update_check.cpp b/sdk/libs/libKestrel/system/update_check.cpp
+new file mode 100644
+index 00000000..a77b3713
+--- /dev/null
++++ b/sdk/libs/libKestrel/system/update_check.cpp
+@@ -0,0 +1,191 @@
++// EVO port: asks GitHub which versions of the game there are. Windows uses WinHTTP; macOS and Linux run the system's
++// curl. Both check the server's certificate. The request says "EV-Override" and nothing about the player or computer.
++
++#include <mutex>
++#include <optional>
++#include <system_error>
++#include <thread>
++#include <utility>
++#include <libKestrel/system/update_check.hpp>
++
++#if defined(_WIN32)
++#   ifndef WIN32_LEAN_AND_MEAN
++#       define WIN32_LEAN_AND_MEAN
++#   endif
++#   include <windows.h>
++#   include <shellapi.h>
++#   include <winhttp.h>
++#else
++#   include <cerrno>
++#   include <fcntl.h>
++#   include <sys/wait.h>
++#   include <unistd.h>
++#   include <libKestrel/system/host_program.hpp>
++#endif
++
++namespace
++{
++    using state = kestrel::system::update_check::state;
++
++    // The list is about 10 KB a release. Anything much larger isn't the list.
++    constexpr std::size_t largest_reply = 2 * 1024 * 1024;
++
++    struct request
++    {
++        std::mutex lock;
++        state current { state::idle };
++        std::string reply;
++    };
++
++    // Never destroyed: the thread may still be running when the game closes.
++    auto shared() -> request&
++    {
++        static auto *instance = new request();
++        return *instance;
++    }
++
++#if defined(_WIN32)
++    struct handle
++    {
++        HINTERNET value;
++        explicit handle(HINTERNET opened) : value(opened) {}
++        handle(const handle&) = delete;
++        auto operator=(const handle&) -> handle& = delete;
++        ~handle() { if (value) { WinHttpCloseHandle(value); } }
++    };
++
++    auto fetch() -> std::optional<std::string>
++    {
++        handle session(WinHttpOpen(L"EV-Override", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
++                                   WINHTTP_NO_PROXY_BYPASS, 0));
++        if (!session.value) {
++            return {};
++        }
++        WinHttpSetTimeouts(session.value, 10000, 10000, 10000, 10000);
++        handle connection(WinHttpConnect(session.value, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0));
++        if (!connection.value) {
++            return {};
++        }
++        handle query(WinHttpOpenRequest(connection.value, L"GET", L"/repos/0x48756773/ev-override-kestrel/releases?per_page=20",
++                                        nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
++        if (!query.value
++            || !WinHttpSendRequest(query.value, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
++            || !WinHttpReceiveResponse(query.value, nullptr)) {
++            return {};
++        }
++        DWORD status = 0;
++        DWORD size = sizeof(status);
++        if (!WinHttpQueryHeaders(query.value, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
++                                 WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX) || status != 200) {
++            return {};
++        }
++        std::string body;
++        char buffer[16384];
++        for (;;) {
++            DWORD count = 0;
++            if (!WinHttpReadData(query.value, buffer, sizeof(buffer), &count) || body.size() + count > largest_reply) {
++                return {};
++            }
++            if (count == 0) {
++                return body;
++            }
++            body.append(buffer, count);
++        }
++    }
++#else
++    auto fetch() -> std::optional<std::string>
++    {
++        int ends[2];
++        if (pipe(ends) != 0) {
++            return {};
++        }
++        // Only the copy that becomes curl's output may reach the child, or the pipe would never end.
++        fcntl(ends[0], F_SETFD, FD_CLOEXEC);
++        fcntl(ends[1], F_SETFD, FD_CLOEXEC);
++#   if defined(__APPLE__)
++        const std::string program = "/usr/bin/curl";
++#   else
++        const std::string program = "curl";
++#   endif
++        const auto child = kestrel::system::start_program({
++            program, "--silent", "--fail", "--proto", "=https", "--max-time", "20", "--user-agent", "EV-Override",
++            "https://api.github.com/repos/0x48756773/ev-override-kestrel/releases?per_page=20"
++        }, ends[1]);
++        close(ends[1]);
++        if (child == 0) {
++            close(ends[0]);
++            return {};
++        }
++        std::string body;
++        auto complete = false;
++        char buffer[16384];
++        for (;;) {
++            const auto count = read(ends[0], buffer, sizeof(buffer));
++            if (count < 0 && errno == EINTR) {
++                continue;
++            }
++            complete = count == 0;
++            if (count <= 0 || body.size() + static_cast<std::size_t>(count) > largest_reply) {
++                break;
++            }
++            body.append(buffer, static_cast<std::size_t>(count));
++        }
++        close(ends[0]);
++        int status = 0;
++        while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
++        if (!complete || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
++            return {};
++        }
++        return body;
++    }
++#endif
++}
++
++auto kestrel::system::update_check::start() -> void
++{
++    auto& request = shared();
++    {
++        std::lock_guard guard(request.lock);
++        if (request.current == state::running) {
++            return;
++        }
++        request.current = state::running;
++        request.reply.clear();
++    }
++    try {
++        std::thread([&request] {
++            auto body = fetch();
++            std::lock_guard guard(request.lock);
++            request.current = body ? state::done : state::failed;
++            request.reply = body ? std::move(*body) : std::string();
++        }).detach();
++    }
++    catch (const std::system_error&) {
++        std::lock_guard guard(request.lock);
++        request.current = state::failed;
++    }
++}
++
++auto kestrel::system::update_check::current_state() -> state
++{
++    auto& request = shared();
++    std::lock_guard guard(request.lock);
++    return request.current;
++}
++
++auto kestrel::system::update_check::reply() -> std::string
++{
++    auto& request = shared();
++    std::lock_guard guard(request.lock);
++    return request.reply;
++}
++
++auto kestrel::system::update_check::open_download_page() -> bool
++{
++#if defined(_WIN32)
++    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open",
++        L"https://github.com/0x48756773/ev-override-kestrel/releases", nullptr, nullptr, SW_SHOWNORMAL)) > 32;
++#else
++    return show_externally("https://github.com/0x48756773/ev-override-kestrel/releases");
++#endif
++}
+diff --git a/sdk/libs/libKestrel/system/update_check.hpp b/sdk/libs/libKestrel/system/update_check.hpp
+new file mode 100644
+index 00000000..a3c89ec5
+--- /dev/null
++++ b/sdk/libs/libKestrel/system/update_check.hpp
+@@ -0,0 +1,22 @@
++// EVO port: asks GitHub which versions of the game there are.
++
++#pragma once
++
++#include <cstdint>
++#include <string>
++
++// The two addresses are fixed, so a plug-in's script can't use these to reach anything else.
++namespace kestrel::system::update_check
++{
++    enum class state : std::int32_t { idle = 0, running = 1, done = 2, failed = 3 };
++
++    // Asks in the background. Does nothing while an earlier request is running.
++    auto start() -> void;
++    [[nodiscard]] auto current_state() -> state;
++
++    // GitHub's list of releases (JSON) once the state is done, or nothing.
++    [[nodiscard]] auto reply() -> std::string;
++
++    // Shows the releases page in the player's web browser. False when it could not be started.
++    [[nodiscard]] auto open_download_page() -> bool;
++}
 diff --git a/sdk/libs/libKestrel/ui/entity/line_entity.cpp b/sdk/libs/libKestrel/ui/entity/line_entity.cpp
 index 738f1f64..cc9767fa 100644
 --- a/sdk/libs/libKestrel/ui/entity/line_entity.cpp

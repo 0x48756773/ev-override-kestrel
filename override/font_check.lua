@@ -14,9 +14,9 @@ FontCheck.faces = {
 -- combat panel's 9 and 10, the default 16).
 FontCheck.samples = {
     "Enter your name, pilot:", "Strict Play", "Cancel", "OK", "Game Speed…", "Bugs fixed corrects known quirks in the original.",
-    "Original behaviour", "Bugs fixed", "Flight Scale: Auto (175%)", "No destination", "\\  Select system",
+    "Original behaviour", "Bugs fixed", "Flight Scale: Auto (175%)", "Nav System Off",
     "No Secondary Weapon", "No Target", "Free hold  20 tons", "Credits  10000", "December 16th, 1177 NC",
-    "Speed  0 px/s", "Move closer", "Preferences  F10", "Shield:", "Fuel:", "Commodity Exchange",
+    "Preferences  F10", "Shield:", "Fuel:", "Commodity Exchange",
     "Outfitters", "Shipyard", "Mission BBS", "Spaceport Bar", "Leave", "Buy", "Sell", "AVAWATeTo Ly.",
 }
 

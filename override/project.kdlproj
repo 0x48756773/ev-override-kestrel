@@ -362,6 +362,10 @@ component<LuaScript, #287> pluginFlightCheck {
     files (".") { "plugin_flight_check.lua"; };
 };
 
+component<LuaScript, #293> updateCheck {
+    files (".") { "update_check.lua"; };
+};
+
 component<LuaScript, #258> modManager {
     files (".") { "mod_manager.lua"; };
 };
@@ -486,4 +490,40 @@ component<LuaScript, #279> controller {
 };
 component<LuaScript, #281> controllerCheck {
     files (".") { "controller_check.lua"; };
+};
+component<LuaScript, #295> asteroidRules {
+    files ("../resource-compatibility/gameplay-data") { "asteroid_rules.lua"; };
+};
+component<LuaScript, #297> radarStatic {
+    files ("../resource-compatibility/gameplay-data") { "radar_static.lua"; };
+};
+component<LuaScript, #299> flightAsteroids {
+    files (".") { "flight_asteroids.lua"; };
+};
+component<LuaScript, #303> flightMessageRules {
+    files ("../resource-compatibility/gameplay-data") { "flight_message_rules.lua"; };
+};
+component<LuaScript, #305> jettisonRules {
+    files ("../resource-compatibility/gameplay-data") { "jettison_rules.lua"; };
+};
+component<LuaScript, #307> flightMessages {
+    files (".") { "flight_messages.lua"; };
+};
+component<LuaScript, #309> flightJettison {
+    files (".") { "flight_jettison.lua"; };
+};
+component<LuaScript, #313> flightKeyRules {
+    files ("../resource-compatibility/gameplay-data") { "flight_key_rules.lua"; };
+};
+component<LuaScript, #315> flightKeys {
+    files (".") { "flight_keys.lua"; };
+};
+component<LuaScript, #317> keysCheck {
+    files (".") { "keys_check.lua"; };
+};
+component<LuaScript, #311> messagesCheck {
+    files (".") { "messages_check.lua"; };
+};
+component<LuaScript, #301> hazardCheck {
+    files (".") { "hazard_check.lua"; };
 };

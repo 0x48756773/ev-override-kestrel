@@ -5,7 +5,7 @@
 -- ships come close, the ship is hit, or the way is blocked.
 --
 -- env (closures over main.lua's locals): scene, bindings(), stats(), position(), motion(), rates(), target(),
--- landBlocker(object), route(), jumpBlocker(), warping(), landed(), pool(), hostiles(), dying(), notice(text).
+-- landBlocker(object), askLanding(object), route(), jumpBlocker(), warping(), landed(), pool(), hostiles(), dying(), notice(text).
 FlightAutopilot = { state = nil, previous = { land = false, jump = false } }
 
 local function down(env, key) return key ~= nil and Preferences.down(env.scene, key) end
@@ -80,6 +80,8 @@ function FlightAutopilot.update(env, raw)
         end
         view.target = { x = object.fields.xPos, y = object.fields.yPos }
         view.landBlocker = env.landBlocker(object)
+        -- WP6.39: it asks for landing clearance on the way, and again if that runs out.
+        if not view.landBlocker then env.askLanding(object) end
     else
         view.routeNext = env.route()
         view.jumpBlocker = env.jumpBlocker()

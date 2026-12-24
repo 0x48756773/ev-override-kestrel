@@ -53,7 +53,7 @@ OutfitRules.modTypes = {
     [21] = { name = "clean legal record", effect = "purchase" },
     [22] = { name = "hyperspace speed mod", effect = "applied", stat = "jumpDays" },
     [23] = { name = "hyperspace dist mod", effect = "applied", stat = "noJumpRadius", minimum = 0 },
-    [24] = { name = "interference mod", effect = "stored", package = "WP4.6", stat = "interference" },
+    [24] = { name = "interference mod", effect = "stored", package = "WP6.33", stat = "interference" },
     [25] = { name = "marines", effect = "applied", stat = "marines" },
     [26] = { name = "alter mission bit", effect = "purchase" },
     -- WP6.21, a port addition: the Override Bible has no ModType 27. The autopilot outfit (autopilot_rules.lua).
@@ -345,6 +345,13 @@ local function holdChange(outfit)
     return change
 end
 
+-- How many of an outfit the player owns, as the outfitter and Player Info show it; nil shows no number. Maps (ModType 16)
+-- show none: each covers the systems round where it was bought, and the original never counts them (PowerPC 0x10037EE4).
+function OutfitRules.shownCount(outfit, count)
+    if outfit.fields.ModType == 16 or outfit.fields.ModType2 == 16 then return nil end
+    return count
+end
+
 -- The sale price of one item.
 function OutfitRules.salePrice(outfit)
     return math.floor(outfit.fields.Cost * OutfitRules.sellPercent / 100)
@@ -363,6 +370,8 @@ function OutfitRules:refusal(action, outfit, pilot, ship, context)
             return "Not available here."
         end
         if count >= fields.Max then return "Can't have any more!" end
+        -- One map each time the outfitter is open: a second shows nothing new. (PowerPC 0x1003A0AC checks ModType alone.)
+        if fields.ModType == 16 and context.visit and context.visit.map then return "You've already bought a map here." end
         if band(fields.Flags, OutfitRules.flags.turret) ~= 0 then
             if stats.turrets >= stats.MaxTur then return "No room for another turret!" end
         elseif band(fields.Flags, OutfitRules.flags.gun) ~= 0 then
@@ -421,7 +430,7 @@ end
 -- Buys or sells up to quantity items, one at a time, stopping at the first refusal.
 -- Returns how many moved and the refusal that stopped it (nil when all moved).
 -- context: { object = port, galaxy = galaxy for ModType 16, legal = LegalRules for ModType 21,
---            everything = debug offer of every outfit }
+--            everything = debug offer of every outfit, visit = a table kept while the outfitter is open }
 function OutfitRules:transact(action, outfitId, pilot, ship, quantity, context)
     local outfit = self.outfits[outfitId]
     if not outfit then return 0, "Unknown outfit" end
@@ -437,7 +446,10 @@ function OutfitRules:transact(action, outfitId, pilot, ship, quantity, context)
             end
             assert(pilot.tracker.state:apply(bits))
             for _, modifier in ipairs(modifiers(outfit)) do
-                if modifier.kind == 16 then exploreAround(context and context.galaxy, pilot, modifier.value) end
+                if modifier.kind == 16 then
+                    exploreAround(context and context.galaxy, pilot, modifier.value)
+                    if context and context.visit then context.visit.map = true end
+                end
                 if modifier.kind == 21 then context.legal:clean(pilot, modifier.value) end
             end
             pilot.credits = pilot.credits - outfit.fields.Cost

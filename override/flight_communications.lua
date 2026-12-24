@@ -41,6 +41,7 @@ function FlightCommunications.new(options)
     return setmetatable({
         options = options, resources = originalText(), index = options.scene:addEntity(options.closed),
         notice = notice, noticeLayer = layer, noticeIndex = noticeIndex, frame = 0, scanSeen = {},
+        clearanceGiven = os.getenv("EVO_CLEARANCE") == "given",
         random = function(n) return options.traffic.random(n) - 1 end,
         cues = { open = options.loadCue(154), reply = options.loadCue(151), close = options.loadCue(152),
             refuse = options.loadCue(153), boarding = options.loadCue(390) },
@@ -91,6 +92,51 @@ function FlightCommunications:landingRefusal(stellar)
     if Rules.dominated(c.pilot, stellar) or Rules.cleared(self.clearance, stellar.id, c.traffic.epoch, self.frame)
         or Rules.missionLanding(c.pilot, stellar) then return end
     return c.legal:landingRefusal(c.pilot, stellar)
+end
+
+-- WP6.39: the Land key asks first, as the original's does, from any distance. Returns nil when the ship may land, "asked"
+-- when this press made the request, or "waiting" while the final clearance hasn't come.
+function FlightCommunications:requestLanding(stellar)
+    local c = self.options
+    local epoch = c.traffic.epoch
+    if Rules.cleared(self.clearance, stellar.id, epoch, self.frame) then return nil end
+    -- Nobody answers on an uninhabited world, and the original clears the ship at once. The checks stage their landings
+    -- and go without the request too, apart from -KeysCheck.
+    if band(stellar.fields.Flags, 0x20) ~= 0 or self.clearanceGiven then
+        self.clearance = Rules.stellarClearance(stellar.id, epoch, self.frame)
+        return nil
+    end
+    if Rules.awaiting(self.clearance, stellar.id, epoch) then return "waiting" end
+    self.clearance = Rules.initialClearance(stellar.id, epoch)
+    self.clearance.object = stellar
+    local position = c.position()
+    -- Close by, the final clearance comes on the next step and is the only answer.
+    if not Rules.nearStellar(position.x - stellar.fields.xPos, position.y - stellar.fields.yPos) then
+        self:showNotice(Rules.landingReply(false, band(stellar.fields.Flags, 0x10) ~= 0, stellar.name, c.pilot.name, self.random),
+            250, "reply")
+    end
+    return "asked"
+end
+
+-- Once a game step. Another selection, or the hyperspace mode, gives the clearance up.
+function FlightCommunications:stepClearance()
+    local c, clearance = self.options, self.clearance
+    if not clearance then return end
+    local selected = c.selected()
+    -- Choosing a hyperspace destination leaves no stellar selected.
+    if clearance.epoch ~= c.traffic.epoch or not selected and c.traffic.panel.nav == "hyperspace"
+        or selected and selected.id ~= clearance.stellar or clearance.expires and self.frame >= clearance.expires then
+        self.clearance = nil
+        return
+    end
+    local stellar = clearance.object
+    if clearance.expires or not stellar then return end
+    local position = c.position()
+    if Rules.nearStellar(position.x - stellar.fields.xPos, position.y - stellar.fields.yPos) and not self:landingRefusal(stellar) then
+        self.clearance = Rules.stellarClearance(stellar.id, c.traffic.epoch, self.frame)
+        self:showNotice(Rules.landingReply(true, band(stellar.fields.Flags, 0x10) ~= 0, stellar.name, c.pilot.name, self.random),
+            250, "reply")
+    end
 end
 
 -- WP6.17: every message goes into the log. logKind false is a redraw (a resize, a caption added to a message
@@ -579,6 +625,7 @@ function FlightCommunications:finishPayment(agreed)
     if session.stellar then
         local stellar = session.stellar
         if result == "paid" then
+            c.select(stellar)
             self.clearance = Rules.stellarClearance(stellar.id, c.traffic.epoch, self.frame)
             local verb = band(stellar.fields.Flags, 0x10) ~= 0 and "dock" or "land"
             self:showNotice(c.pilot.name .. ", you are cleared to " .. verb .. ". Commence final approach.", 250, "reply")
@@ -699,9 +746,7 @@ function FlightCommunications:step(frame)
         if self.noticeEnd and self.noticeEnd <= frame then
             self:clearNotice()
         end
-    end
-    if self.epoch ~= c.traffic.epoch then
-        self.epoch, self.clearance = c.traffic.epoch, nil
+        self:stepClearance()
     end
     self:syncFuel()
     local down = Preferences.down(c.scene, Preferences.bindings.hail)

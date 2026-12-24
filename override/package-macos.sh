@@ -114,6 +114,9 @@ if [ $engine_only -eq 0 ]; then
     for fork in "${forks[@]}"; do cp "$data/installed/$fork.rsrc" "$scenario/"; done
     (cd "$here" && "$kdl" -f extended -o "$scenario/package.rsrc" package.kdlproj) \
         || fail "scenario package compilation failed"
+    # WP6.38: the side panel's typeface, from the game's data.
+    python3 -I -X utf8 "$here/panel_font.py" "$scenario/EV Override.rsrc" "$resources/Fonts" \
+        || fail "copying the panel's font failed"
     if [ $no_hd -eq 0 ]; then
         python3 -I -X utf8 "$here/hd_pack.py" pack "$hd_folder" "$scenario/Override Graphics.rsrc" \
             "$scenario/Override HD.rsrc" --cache "$output_root/hd-cache" || fail "HD picture packing failed"

@@ -30,6 +30,7 @@ local keys = {
     shipArrowStellar = true,
     forkliftRefit = true,
     confirmLeaveFlight = true,
+    selfDestructRelease = true,
     overrideBible = true,
 }
 local mode, overrides = "original", {}

@@ -259,14 +259,15 @@ function FlightMissions:event(ship, event)
     end
 end
 
+-- Returns true, nil and the name of the cargo taken aboard, if any; or nil and why the cargo can't be loaded.
 function FlightMissions:board(ship, capacity)
     local instance = self:mission(ship.mission)
     if not instance or not ship.missionTarget then return true end
-    local ok, result = self.catalog:boardCargo(self.pilot, ship.mission, capacity)
+    local ok, result, cargo = self.catalog:boardCargo(self.pilot, ship.mission, capacity)
     if not ok then return nil, result end
     if result then self.options.show(result) end
     self:event(ship, "boarded")
-    return true
+    return true, nil, cargo
 end
 
 function FlightMissions:present()

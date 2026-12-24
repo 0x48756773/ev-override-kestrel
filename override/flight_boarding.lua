@@ -58,14 +58,17 @@ function FlightBoarding:tryBoard()
         if message then self:show(message) end
         return
     end
+    local cargo
     if ship.mission and c.traffic.missionFlight then
         local _, stats = c.ship()
-        local loaded, problem = c.traffic.missionFlight:board(ship, stats.Holds)
+        local loaded, problem
+        loaded, problem, cargo = c.traffic.missionFlight:board(ship, stats.Holds)
         if not loaded then self:show(problem); return end
     end
     ship.boarded = true
     c.body.velocity = ship.body.velocity
     self:clearNotice()
+    if cargo and c.traffic.messages then c.traffic.messages:show(FlightMessageRules.retrieved(cargo), 250, "open") end
     local plunder, penalty = BoardingRules.disposition(marker, ship.missionShip or ship.mission, ship.missionAllowsPlunder)
     if penalty then c.legal:event(c.pilot, c.pilot.systemId, ship.govt, "Board") end
     -- 0x10027830 applies the boarding penalty before either the offer or ordinary plunder, then calls the police.

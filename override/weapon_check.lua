@@ -135,6 +135,43 @@ function WeaponCheck.new(c)
             end
         end
         local t = weapons.totals
+
+        -- WP6.35. A ship on a raid (goal 13) only disables its victim, and the same rocket destroys it otherwise.
+        local rocket, m = 130, body.motion
+        local function shoot(goal, victim, at)
+            local shooter = spawnTarget(90, 600)
+            shooter.ai.goal = goal
+            weapons:npcShot(shooter, victim, rocket, 1)
+            local shot = weapons.shots[#weapons.shots]
+            assert(shot and shot.owner == shooter, "The raider fired no rocket")
+            shot.x, shot.y, shot.vx, shot.vy = at.x, at.y, 0, 0
+            weapons.struck = nil
+            local stop = weapons.counter + 30
+            wait(function() return weapons.struck ~= nil or weapons.counter > stop end)
+            traffic:remove(shooter, false)
+            weapons:clear()
+        end
+        for _, goal in ipairs({ 13, 4 }) do
+            local victim = spawnTarget(180, 300)
+            -- Any hit now takes it past destruction: the sturdiest ship would outlast one rocket from further off.
+            DamageRules.setPool(victim.condition, 5 - victim.condition.maxArmor)
+            assert(victim.condition.disabled and not victim.condition.dying)
+            shoot(goal, victim, victim.body.motion)
+            assert(weapons.struck == victim, "The rocket missed")
+            assert(victim.condition.disabled and (not victim.condition.dying) == (goal == 13), "Raid, goal " .. goal)
+            if not victim.removed then traffic:remove(victim, false) end
+        end
+        -- A rocket's blast beside the cloaked player leaves the cloak on; a rocket that strikes ends it.
+        local bystander = spawnTarget(0, 0)
+        local reach = weapons.weapons[rocket].blastRadius
+        pilot.condition.immune, pilot.playerCloaked = false, true
+        weapons:blast(weapons.weapons[rocket], m.x + math.floor(reach / 2), m.y, nil, bystander)
+        assert(pilot.condition.pool < pilot.condition.maxShields and pilot.playerCloaked, "A blast ended the cloak")
+        pilot.condition.immune = true
+        traffic:remove(bystander, false)
+        shoot(4, weapons:playerTarget(), m)
+        assert(weapons.struck == weapons:playerTarget() and not pilot.playerCloaked, "A rocket left the cloak on")
+        print("WEAPONS_HITS_OK")
         print(("WEAPONS_SUMMARY %d weapons: %d fired (%d damaging, %d without damage), %d fighter bays; "
             .. "%d shots, %d beams, %d hits, %d beam hits, %d blasts (%d reaching the player), %d explosions, %d sounds")
             :format(#ids, fired, damaging, silent, skipped, t.launched, t.beams, t.hits, t.beamHits, t.blasts,

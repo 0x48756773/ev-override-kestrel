@@ -373,7 +373,8 @@ local function checkLive(c, now)
         end
     elseif live.step == "panel" then
         -- The flight panel refreshes in the frame after the map closes.
-        expect(c.readouts.destination.text == "Centauri", "The panel shows %q", c.readouts.destination.text)
+        expect(c.readouts.mode.text == "Hyperspace" and c.readouts.destination.text
+            == CombatPanelRules.systemName(c.galaxy.systems[129], c.pilot.explored), "The panel shows %q", c.readouts.destination.text)
         writeState(c, "closed")
         print("MAP_LIVE_OK")
         return "done"
@@ -451,7 +452,7 @@ local function checkRoute(c, now)
         live.step, live.hop = "route-close", 2
     elseif live.step == "route-close" and not view then
         routeIs(2, #hops)
-        expect(c.readouts.destination.text == systems[hops[2]].name, "HUD lost the first destination")
+        expect(c.readouts.destination.text == CombatPanelRules.systemName(systems[hops[2]], pilot.explored), "HUD lost the first destination")
         state("route-close")
         live.step = "jump"
     elseif live.step == "jump" then
@@ -470,10 +471,10 @@ local function checkRoute(c, now)
         end
     elseif live.step == "warp-out" and now - live.arrived >= 4 and c.readouts.warp.text ~= "Arriving" then
         local nextId = hops[live.hop + 1]
-        local destination = nextId and systems[nextId].name or "No destination"
+        local destination = nextId and CombatPanelRules.systemName(systems[nextId], pilot.explored) or ""
         expect(c.readouts.destination.text == destination, "HUD after arrival shows %q, expected %q",
             c.readouts.destination.text, destination)
-        local prompt = nextId and "  Jump" or "  Select destination"
+        local prompt = nextId and "  Jump" or "Select a destination"
         expect(c.readouts.warp.text:sub(-#prompt) == prompt, "Unexpected HUD prompt %q", c.readouts.warp.text)
         state("settled-" .. (live.hop - 1))
         live.hop = live.hop + 1
@@ -499,7 +500,7 @@ local function checkRoute(c, now)
         state("cleared")
         live.step = "clear-close"
     elseif live.step == "clear-close" and not view then
-        expect(c.readouts.destination.text == "No destination", "Clear Route left a destination on the HUD")
+        expect(c.readouts.destination.text == "No Destination", "Clear Route left a destination on the HUD")
         state("clear-close")
         print("MAP_ROUTE_LIVE_OK")
         return "done"

@@ -15,6 +15,7 @@ function AutopilotCheck.new(c)
             end
         end
     end
+    local asked, cleared = false, false
     local notices, notice = {}, c.env.notice
     c.env.notice = function(text) notices[#notices + 1] = tostring(text); notice(text) end
     local function arrange()
@@ -56,7 +57,12 @@ function AutopilotCheck.new(c)
             assert(FlightAutopilot.engage(c.env, "land"))
             phase, mark = "landing", now
         elseif phase == "landing" then
+            -- WP6.39: it asks for landing clearance itself.
+            local said = traffic.comms.noticeText or ""
+            asked = asked or said:find("Begin initial approach", 1, true) ~= nil
+            cleared = cleared or said:find("leared to land", 1, true) ~= nil
             if c.port() then
+                assert(asked and cleared, "Landed without asking for clearance")
                 print(("AUTOPILOT_LAND_OK landed after %.1f s"):format(now - mark))
                 phase = "landed"
             end

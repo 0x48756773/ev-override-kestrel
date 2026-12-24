@@ -26,12 +26,16 @@ Preferences.controls = {
     { 22, "leaveFlight", "Leave Flight" },
     { 47, "hostileTarget", "Target Hostile", 7 },
     { 48, "pause", "Pause / Player Info", 132 },
+    { 26, "jettison", "Jettison" }, -- WP6.34, with Shift or Alt
+    -- WP6.37. Nav Off's own key, `, opens the port's console, so it has N.
+    { 8, "faceTarget", "Autopilot" }, { 9, "hyperMode", "Hyper Mode" }, { 12, "navOff", "Nav Off", 37 },
+    { 19, "weaponSafety", "Weapon Safety" }, { 29, "selfDestruct", "Self-Destruct" }, -- with Shift
 }
 
-local previousCount = #Preferences.controls - 2
+local previousCount = #Preferences.controls - 8
 local controlCounts = { previousCount - 6, previousCount - 5, previousCount - 4,
-    previousCount - 1, previousCount - 1, previousCount, previousCount, previousCount, #Preferences.controls, #Preferences.controls,
-    #Preferences.controls }
+    previousCount - 1, previousCount - 1, previousCount, previousCount, previousCount, previousCount + 2, previousCount + 2,
+    previousCount + 2, previousCount + 3, #Preferences.controls }
 local flightControlsVersion = 9
 -- Version 5 adds mouse-select (WP6.14, a port addition); earlier files load with it on.
 local mouseSelectVersion = 5
@@ -45,6 +49,17 @@ local controllerVersion = 10
 -- Version 11 adds the HD Remaster switch (WP6.29, a port addition); it is off by default,
 -- and earlier files load with it off.
 local hdVersion = 11
+-- Version 12 adds the Jettison key (WP6.34); earlier files load with K, or the first free key if K is taken.
+local jettisonVersion = 12
+-- Version 13 adds the five keys of WP6.37, in the same way.
+local flightKeysVersion = 13
+
+-- The controls that a file of this version holds.
+local function controlsOf(version)
+    local list = {}
+    for i = 1, controlCounts[version] do list[i] = Preferences.controls[i] end
+    return list
+end
 
 -- EVO_HD=1 is run.ps1 -HD: the checks that look at the HD pictures start with them on.
 function Preferences.defaults()
@@ -129,14 +144,14 @@ local function encode(settings, version)
         lines[#lines + 1] = action .. " " .. settings.keys[action]
     end
     if version >= controllerVersion then
-        for _, line in ipairs(Controller.encode(settings.pad, Preferences.controls)) do lines[#lines + 1] = line end
+        for _, line in ipairs(Controller.encode(settings.pad, controlsOf(version))) do lines[#lines + 1] = line end
     end
     local payload = table.concat(lines, "\n") .. "\n"
     return "EVO-PREFS " .. version .. " " .. checksum(payload) .. "\n" .. payload
 end
 
 function Preferences.encode(settings)
-    return encode(settings, hdVersion)
+    return encode(settings, flightKeysVersion)
 end
 
 function Preferences.decode(text, available)
@@ -195,8 +210,9 @@ function Preferences.decode(text, available)
     end
     settings.pad = Controller.defaults(Preferences.controls)
     if version >= controllerVersion then
-        settings.pad = Controller.decode(read, Preferences.controls)
+        settings.pad = Controller.decode(read, controlsOf(version))
         if not settings.pad then return nil, "Invalid controller settings" end
+        for i = count + 1, #Preferences.controls do settings.pad.buttons[Preferences.controls[i][2]] = "none" end
     end
     if encode(settings, version) ~= text then return nil, "Unexpected preference data" end
     for i = count + 1, #Preferences.controls do

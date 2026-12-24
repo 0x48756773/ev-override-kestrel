@@ -95,7 +95,8 @@ local function extras(context)
     for id in pairs(context.pilot.outfits) do ids[#ids + 1] = id end
     table.sort(ids)
     for _, id in ipairs(ids) do
-        rows[#rows + 1] = { context.catalog.outfits[id].name, tostring(context.pilot.outfits[id]) }
+        local outfit = context.catalog.outfits[id]
+        rows[#rows + 1] = { outfit.name, tostring(OutfitRules.shownCount(outfit, context.pilot.outfits[id]) or "") }
     end
     return rows
 end

@@ -110,11 +110,14 @@ function FlightMotion.drift(state)
     state.x, state.y = single(state.x + state.vx), single(state.y + state.vy)
 end
 
-function FlightMotion.step(state, rates, frame, turn, thrust, reverse, burner, player)
+-- face: a heading to turn to, for the Autopilot key (WP6.37). The turn keys come first.
+function FlightMotion.step(state, rates, frame, turn, thrust, reverse, burner, player, face)
     if FlightSmooth then FlightSmooth.mark(state) end
     local target = reverse and FlightMotion.reverseTarget(state.vx, state.vy)
     if target and target ~= state.heading then
         state.heading = FlightMotion.turnToward(state.heading, target, rates.turn, not player)
+    elseif face and turn == 0 and not target then
+        state.heading = FlightMotion.turnToward(state.heading, face, rates.turn, false)
     else
         state.heading = (state.heading + turn * rates.turn) % 360
     end
@@ -214,7 +217,7 @@ function FlightMotion.applyStats(body, class, stats, standardBonus, skill)
     body.rotationSpeed = AngularDifference(rates.turn * rate / 60)
 end
 
-function FlightMotion.move(body, frame, turn, thrust, reverse, burner, pilot, disabled)
+function FlightMotion.move(body, frame, turn, thrust, reverse, burner, pilot, disabled, face)
     local state, heading = body.motion, body.motion.heading
     local thrusting = false
     if disabled then
@@ -225,7 +228,7 @@ function FlightMotion.move(body, frame, turn, thrust, reverse, burner, pilot, di
         FlightMotion.drift(state)
     else
         if pilot then state.fuel = pilot.fuel end
-        thrusting = FlightMotion.step(state, body.rates, frame, turn, thrust, reverse, burner, pilot ~= nil)
+        thrusting = FlightMotion.step(state, body.rates, frame, turn, thrust, reverse, burner, pilot ~= nil, face)
         if pilot then pilot.fuel = state.fuel end
     end
     if state.heading ~= heading then body.physics.rotation = Angle((state.heading - 90) % 360) end

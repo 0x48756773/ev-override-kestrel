@@ -53,7 +53,6 @@ function FlightDamage:hit(source, target, weaponOrMass, energy, options)
         end
     end
 
-    local pool = condition.pool
     -- WP6.12: the difficulty level scales hits on the player and on ships hostile to the player.
     local scale = Difficulty and Difficulty.damageScale(self.pilot, player, not player and target.hostileToPlayer)
     local disabled, firstLethal = DamageRules.hit(condition, source, mass, energy, options, scale)
@@ -62,7 +61,6 @@ function FlightDamage:hit(source, target, weaponOrMass, energy, options)
     if not player and disabled and missions then missions:event(target, "disabled") end
     if player then
         self:syncPlayer()
-        if condition.pool < pool and self.onPlayerHit then self.onPlayerHit() end
     elseif condition.disabled then
         self:releaseEscort(target)
     end

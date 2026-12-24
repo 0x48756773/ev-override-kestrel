@@ -5,8 +5,9 @@
 -- No personal data: the log names no pilot and no user folder. The pilot's name and the user's home folder are
 -- replaced wherever they appear in the messages, the error or the traceback.
 CrashReport = {
-    -- The port's version, shown in every log. Change it when a build is released.
-    portVersion = "M6 development build (2026-12-21)",
+    -- The port's version, shown in every log and compared by Check for Updates (update_check.lua), so it must look like
+    -- "1.0.0-beta.4" or "1.0.0". It is the version being worked on: raise it as soon as a release is out.
+    portVersion = "1.0.0-beta.4",
     -- How many recent messages go in the log, newest last.
     messageLimit = 40,
     prefix = "crash-",

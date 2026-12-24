@@ -33,6 +33,8 @@ for id = 43, 45 do Kestrel.importScript(Resource.Descriptor.typedIdentified("Lua
 for id = 50, 52 do Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", id)) end
 for id = 59, 60 do Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", id)) end
 for id = 62, 63 do Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", id)) end
+for id = 295, 309, 2 do Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", id)) end
+for id = 313, 315, 2 do Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", id)) end
 for id = 64, 65 do Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", id)) end
 for id = 230, 232 do Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", id)) end
 for id = 234, 235 do Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", id)) end
@@ -74,6 +76,17 @@ Kestrel.loadScenarioData()
 Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", 257))
 Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", 286))
 Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", 258))
+Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", 293))
+-- EVO_UPDATE_CHECK=1 asks GitHub for real, prints the answer and quits: a test of the engine's part on each system.
+if os.getenv("EVO_UPDATE_CHECK") then
+    Kestrel.startUpdateCheck()
+    local deadline = os.time() + 30
+    while Kestrel.updateCheckState() == 1 and os.time() < deadline do end
+    print(("UPDATE_CHECK_LIVE state %d, newest %s: %s"):format(Kestrel.updateCheckState(),
+        tostring(UpdateCheck.newest(Kestrel.updateCheckReply())),
+        table.concat(UpdateCheck.result(CrashReport.portVersion, Kestrel.updateCheckState(), Kestrel.updateCheckReply()), " ")))
+    os.exit(0)
+end
 PluginLoader.load(files, PilotSave.directory(files))
 PilotCalendar.load()
 
@@ -363,6 +376,12 @@ end
 
 local layer, stars, planets = buildSystem(system)
 local worldIndex = scene:addEntity(layer)
+-- WP6.34: jettisoned cargo pods, above the planets and below the asteroids.
+FlightJettison.podLayer = zoomFlight(FlightAsteroids.newLayer())
+scene:addEntity(FlightJettison.podLayer)
+-- WP6.33: the asteroids drift above the planets and below the ships.
+local asteroidLayer = zoomFlight(FlightAsteroids.newLayer())
+scene:addEntity(asteroidLayer)
 local trafficCanvas = Canvas(Size(1, 1))
 local function makeTrafficLayer()
     local entity = zoomFlight(SceneEntity(trafficCanvas))
@@ -440,11 +459,12 @@ local function listenForClicks(entity)
 end
 listenForClicks(layer)
 traffic.cloak = FlightCloak.new(flightStatus, function() traffic.damage:syncPlayer() end, loadCue)
-traffic.damage.onPlayerHit = function() traffic.cloak:stop() end
 -- WP4.1: the player's weapons. Their layer sits above the ships and below the combat panel.
 local weapons = FlightWeapons.new({ traffic = traffic, pilot = flightStatus, body = body, outfits = outfits,
-    legal = legal, makeSprite = makeSprite, width = viewWidth, height = viewHeight,
+    legal = legal, makeSprite = makeSprite, width = viewWidth, height = viewHeight, asteroidLayer = asteroidLayer,
+    podLayer = FlightJettison.podLayer,
     ship = function() return shipClass, shipStats, shipSprite end })
+weapons.onPlayerShot = function() traffic.cloak:stop() end
 scene:addEntity(zoomFlight(weapons.layer))
 local planetBox, shipBox = FlightTargetBox.new(scene, zoomFlight, viewWidth, viewHeight), FlightTargetBox.new(scene, zoomFlight, viewWidth, viewHeight)
 traffic.weapons = weapons
@@ -500,9 +520,12 @@ scene:onClose(function()
     traffic:clear()
 end)
 
+-- WP6.38: the navigation system has one mode at a time, as the original's (CombatPanel.nav). A selected stellar means
+-- Stellar Navigation, so a new destination clears it. The route itself is kept in every mode, like the original's.
 local function setRoute(ids)
     for index = #route, 1, -1 do route[index] = nil end
     for index, id in ipairs(ids) do route[index] = id end
+    if route[1] then stellarTarget, traffic.panel.nav = nil, "hyperspace" end
 end
 
 local function updateDestinations()
@@ -517,15 +540,18 @@ local function updateDestinations()
     -- destination. A route that no longer starts with a visible link of this system is dropped.
     if route[1] == system.id then table.remove(route, 1) end
     if route[1] and not StarMap.linked(galaxy, system.id, route[1], flightStatus.tracker.state) then setRoute({}) end
+    -- The original turns the system off on arrival, unless the route goes on (PowerPC 0x10034B90).
+    traffic.panel.nav = route[1] and "hyperspace" or nil
 end
 
+-- Returns the panel's text, and the reason for the Jump key's message.
 local function jumpBlocker()
     if flightStatus.condition.dying then return "Breaking up" end
-    if not route[1] then return "Select a destination" end
-    if flightStatus.fuel < Hyperspace.fuelPerJump then return "Insufficient fuel" end
+    if not route[1] then return "Select a destination", "destination" end
+    if flightStatus.fuel < Hyperspace.fuelPerJump then return "Insufficient fuel", "fuel" end
     local position = body.position
     if Galaxy.hasNoJumpZone(system) and not Galaxy.outsideNoJumpZone(position.x, position.y, shipStats.noJumpRadius) then
-        return "Fly beyond " .. Outfitter.grouped(shipStats.noJumpRadius) .. " px"
+        return "Fly beyond " .. Outfitter.grouped(shipStats.noJumpRadius) .. " px", "close"
     end
 end
 
@@ -619,13 +645,15 @@ local function updateWarp(jump, cycle, frame)
                 flightStatus.fuel = flightStatus.fuel - Hyperspace.fuelPerJump
                 trade:advanceDays(flightStatus, Hyperspace.travelDays(shipClass.fields.Mass, shipStats.jumpDays))
                 -- Missions past their deadline fail; AvailRandom is rolled again on arrival (Bible, mïsn).
-                local _, texts = missionCatalog:advanceDay(flightStatus)
+                local due, texts = missionCatalog:advanceDay(flightStatus)
                 debugUI.showTexts(texts)
                 missionCatalog:rollArrival(flightStatus, function(n) return missionRandom(n) end)
                 -- The player arrives at top speed along the heading, and flies on at once.
                 local speed, radians = body.rates.speed, math.rad(body.motion.heading)
                 body.motion.vx, body.motion.vy = math.sin(radians) * speed, -math.cos(radians) * speed
                 traffic:enter(system, body.position, flightStatus)
+                traffic.messages:arrived(system)
+                if #due > 0 then traffic.messages:show(FlightMessageRules.timeLimit, FlightMessageRules.messageFrames, "refuse") end
                 warp = nil
                 sounds.warpOut:play()
         end
@@ -638,7 +666,12 @@ local function updateWarp(jump, cycle, frame)
         end
         setRoute({ visibleDestinations[index % #visibleDestinations + 1].id })
     end
-    if startJump and not jumpBlocker() then
+    local blocked, reason = jumpBlocker()
+    -- Port choice: the Jump key works in every mode, and shows where the ship is going.
+    if startJump and route[1] then stellarTarget, traffic.panel.nav = nil, "hyperspace" end
+    if startJump and blocked then traffic.messages:jump(false, reason) end
+    if startJump and not blocked then
+        traffic.messages:jump(true)
         local destination = galaxy.systems[route[1]]
         local position, heading = Hyperspace.arrival(system, destination)
         warp = { destination = destination, position = position, heading = heading,
@@ -729,6 +762,8 @@ local function openMap(options)
     mapView = StarMap.open({
         galaxy = galaxy, pilot = flightStatus, route = route, width = width, height = height,
         revealAll = options.revealAll, missions = missionCatalog.missions,
+        -- The map edits the route itself; a destination chosen there turns the panel to hyperspace, as setRoute does.
+        onRoute = function() if route[1] then stellarTarget, traffic.panel.nav = nil, "hyperspace" end end,
         items = { outfit = outfits.outfits, ship = ships.ships, commodity = trade.commodities,
                   special = trade.special and trade.special.goods },
         standing = function(mapSystem)
@@ -814,6 +849,7 @@ local function savePilot(backup)
     else
         saveNotice = "Pilot save failed"
         io.stderr:write(saveNotice .. ". " .. tostring(problem) .. "\n")
+        if traffic.comms and not landed then traffic.comms:showNotice(saveNotice .. ".", 360) end
     end
     return saveNotice
 end
@@ -1231,12 +1267,28 @@ local function updateLanding(pressed)
     if not activated or warp or landed or flightStatus.condition.dying then return end
     local position = body.position
     local object = targetStellar(position)
-    local refusal = object and (flightStatus.playerCloaked and FlightCloak.landingRefusal or traffic.comms:landingRefusal(object))
+    stellarTarget = object
+    -- WP6.39: a request that was granted isn't judged again.
+    local comms = traffic.comms
+    local refusal = object and (flightStatus.playerCloaked and FlightCloak.landingRefusal
+        or not CommunicationsRules.awaiting(comms.clearance, object.id, traffic.epoch) and comms:landingRefusal(object)) or nil
+    if object and not refusal and Spaceport.canLand(object) then
+        local answer = comms:requestLanding(object)
+        if answer == "asked" then return "Landing requested" end
+        if answer and not Spaceport.approach(object, position, body.speed) then
+            comms.cues.refuse:play()
+            return "Waiting for clearance"
+        end
+    end
     local blocker = Spaceport.approach(object, position, body.speed, refusal)
     if blocker == FlightCloak.landingRefusal then traffic.cloak.refuse:play() end
     -- As the original does, for 250 frames with the clearance's sound (PowerPC 0x10027830). The cloak has its own sound.
     if blocker and blocker == refusal then
         traffic.comms:showNotice(blocker, 250, blocker ~= FlightCloak.landingRefusal and "reply" or nil)
+    elseif blocker then
+        -- WP6.38: these were on the panel. The original says them on the status line.
+        local text, frames = FlightMessageRules.landing(blocker, object)
+        if text then traffic.messages:show(text, frames, "refuse") end
     end
     if blocker then return blocker end
     openSpaceport(object, true)
@@ -1375,12 +1427,16 @@ local function updateSpaceport()
         body.rotation = Angle(90)
         body:halt()
         stellarTarget = nil
+        if route[1] then traffic.panel.nav = "hyperspace" end
         scene:replaceEntity(portIndex, closedPortLayer)
         flightStatus.lastPortId = landed.object.id
+        local left = landed.object
         landed = nil
         flightStatus.portId = false
         applyShipStats()
         traffic:enter(system, body.position, flightStatus)
+        traffic.messages:launched(left)
+        if saveNotice then traffic.comms:showNotice(saveNotice .. ".", 360) end
         render()
         Kestrel.setGameWindowTitle(system.name .. " | Escape Velocity Override")
         return
@@ -1466,6 +1522,8 @@ traffic.comms = FlightCommunications.new({ scene = scene, width = width, height 
     loadShip = loadShip, stats = function() return shipStats end,
     blocked = function() return landed or warp or mapView or missionView or textView or #missionTexts > 0 end,
     stellarTarget = function() return targetStellar(body.position) end,
+    selected = function() return stellarTarget end, select = function(object) stellarTarget = object end,
+    position = function() return body.motion end,
     stellarIcon = function(id) return planets[id] and makeSprite(planets[id].sprite, 0) end })
 if traffic.ai then
     traffic.missionFlight = FlightMissions.new(traffic, missionCatalog, flightStatus, { show = showMissionTexts, save = savePilot })
@@ -1475,6 +1533,27 @@ traffic.hired = FlightHiredEscorts.new(traffic, { pilot = flightStatus, body = b
 trade.onDay = function(pilot)
     CommunicationsRules.tributeDay(pilot, galaxy.objects, galaxy.objectIds, traffic.comms.random)
 end
+traffic.panel.stellarLook = function(object, iff, scanner)
+    return CombatPanelRules.radarStellar(object.fields, planets[object.id] and planets[object.id].sprite.frameWidth or 0, iff, scanner, iff and {
+        dominated = CommunicationsRules.dominated(flightStatus, object), refused = legal:landingRefusal(flightStatus, object) ~= nil,
+        record = legal:record(flightStatus, object.fields.System) })
+end
+traffic.messages = FlightMessages.new({ comms = traffic.comms, pilot = flightStatus,
+    random = function(n) return missionRandom(n) - 1 end })
+traffic.messages.jettison = function(keepMissions)
+    return weapons.pods:jettison({ pilot = flightStatus, missions = missionCatalog, comms = traffic.comms, ships = traffic.ships,
+        motion = body.motion, width = shipSprite.frameWidth, hold = shipStats.Holds, show = showMissionTexts }, keepMissions)
+end
+FlightKeys.current = FlightKeys.new({ scene = scene, bindings = function() return Preferences.bindings end,
+    panel = traffic.panel, comms = traffic.comms, messages = traffic.messages, pilot = flightStatus,
+    motion = function() return body.motion end, stellar = function() return stellarTarget end,
+    setStellar = function(object) stellarTarget = object end, route = route, setRoute = setRoute,
+    linked = function(id) return StarMap.linked(galaxy, system.id, id, flightStatus.tracker.state) end,
+    -- As a hit that takes the last of the armor does.
+    destroy = function()
+        DamageRules.setPool(flightStatus.condition, -flightStatus.condition.maxArmor - 1)
+        traffic.damage:syncPlayer()
+    end })
 Preferences.ui = PreferencesDialog.install(scene, width, height, function()
     return not (mapView or exchangeView or outfitterView or shipyardView or missionView or textView
         or #missionTexts > 0 or traffic.boarding.view or traffic.comms.view or warp or flightStatus.condition.dying
@@ -1487,38 +1566,46 @@ Controller.flight, Controller.screen = {
     turnStep = function() return body.rates.turn end,
 }, nil
 
+-- WP6.38: what the checks ask about besides what the panel shows. Worked out when a check reads it.
+for name, text in pairs({
+    speed = function() return ("%.0f px/s"):format(body.speed) end,
+    date = function() return PilotCalendar.current(flightStatus) end,
+    hold = function() return ("Free hold  %d tons"):format(CommodityTrade.freeHold(flightStatus, shipStats.Holds)) end,
+    shields = function()
+        return ("Shields  %d / %d"):format(flightStatus.condition.shields, flightStatus.condition.maxShields)
+    end,
+    fuel = function() return ("Fuel  %g jumps"):format(flightStatus.fuel / Hyperspace.fuelPerJump) end,
+    warp = function()
+        if warp then return "Warping out" end
+        return jumpBlocker() or Preferences.keyName("jump") .. "  Jump"
+    end,
+    landing = function()
+        local stellar = targetStellar(body.position)
+        return Spaceport.approach(stellar, body.position, body.speed, stellar and traffic.comms:landingRefusal(stellar))
+            or Preferences.keyName("land") .. "  Land"
+    end,
+}) do
+    readouts[name] = setmetatable({}, { __index = function(_, key) return key == "text" and text() or nil end })
+end
+
 local function updatePanel()
     local panel = traffic.panel
     local condition = flightStatus.condition
-    local speedText = string.format("Speed  %.0f px/s", body.speed)
-    local dateText = PilotCalendar.current(flightStatus)
-    local holdText = string.format("Free hold  %d tons", CommodityTrade.freeHold(flightStatus, shipStats.Holds))
-    local creditsText = "Credits  " .. CommodityTrade.creditsText(flightStatus.credits)
-    local destination = warp and (warp.destination or system) or galaxy.systems[route[1]]
-    local destinationText = destination and destination.name or "No destination"
-    local warpText
-    if warp then
-        warpText = warp.destination and "Warping out" or "Arriving"
-    elseif #visibleDestinations == 0 then
-        warpText = "No visible links"
-    elseif not route[1] then
-        warpText = Preferences.keyName("nextDestination") .. "  Select destination"
-    else
-        warpText = jumpBlocker() or Preferences.keyName("jump") .. "  Jump"
-    end
+    if stellarTarget then panel.nav = "stellar" end
+    local destination = warp and warp.destination or galaxy.systems[route[1]]
+    local name = panel.nav == "stellar" and stellarTarget and stellarTarget.name
+        or panel.nav == "hyperspace" and destination and CombatPanelRules.systemName(destination, flightStatus.explored) or nil
     local position = body.position
-    local stellar = targetStellar(position)
-    local stellarText = stellar and (Preferences.keyName("stellar1") .. "–" .. Preferences.keyName("stellar4")
-        .. "  " .. stellar.name) or "No stellar objects"
-    local refusal = stellar and traffic.comms:landingRefusal(stellar)
-    local conditionText = condition.destroyed and "Ship destroyed"
-        or condition.dying and (shipStats.escapePod and not shipStats.autoEject
-            and "Breaking up  •  Ctrl+E eject" or "Breaking up")
-    local landingText = saveNotice or conditionText or Spaceport.approach(stellar, position, body.speed, refusal)
-        or Preferences.keyName("land") .. "  Land"
+    panel:drawNavigation(name, warp ~= nil, not Galaxy.hasNoJumpZone(system)
+        or Galaxy.outsideNoJumpZone(position.x, position.y, shipStats.noJumpRadius))
+    -- Port: the original leaves the eject key to its manual.
+    if condition.dying and not panel.ejectHint and shipStats.escapePod and not shipStats.autoEject then
+        traffic.comms:showNotice("Your ship is breaking up. Press Ctrl+E to eject.", 240)
+    end
+    panel.ejectHint = condition.dying
     panel:drawBars(flightStatus, shipStats)
-    panel:drawRadar(system, traffic.ships, body.motion, shipStats.iff, shipStats.densityScanner)
-    panel:drawTarget()
+    panel:drawRadar(system, traffic.ships, body.motion, shipStats.iff, shipStats.densityScanner, panel.nav == "hyperspace")
+    panel:drawTarget(flightStatus)
     if panel.target ~= playerUI.lastBibleTarget then
         playerUI.lastBibleTarget = panel.target
         if panel.target and not traffic.force then
@@ -1526,15 +1613,7 @@ local function updatePanel()
         end
     end
     panel:drawWeapon(flightStatus, shipStats, shipClass)
-    panel:drawCargo(flightStatus, missionCatalog, trade.special)
-    panel:setText("speed", speedText)
-    panel:setText("date", dateText)
-    panel:setText("destination", destinationText)
-    panel:setText("warp", warpText, nil, not warp and not route[1] and #visibleDestinations > 0 and "\\  Select system" or nil)
-    panel:setText("stellar", stellarText)
-    panel:setText("landing", landingText)
-    panel:setText("hold", holdText)
-    panel:setText("credits", creditsText)
+    panel:drawCargo(flightStatus, missionCatalog, trade.special, CommodityTrade.freeHold(flightStatus, shipStats.Holds))
 end
 
 local landingCheck
@@ -1576,7 +1655,7 @@ if outfitCheck then
     outfitControls = {
         rules = outfits, pilot = flightStatus, galaxy = galaxy, body = body, readouts = readouts,
         ship = shipClass, port = testLandingControls, stats = function() return shipStats end,
-        view = function() return outfitterView end, open = openOutfitter, update = updateOutfitter,
+        view = function() return outfitterView end, open = openOutfitter, update = updateOutfitter, save = savePilot,
         travelDays = function() return Hyperspace.travelDays(shipClass.fields.Mass, shipStats.jumpDays) end,
         jumpBlocker = function() return jumpBlocker() end, loadShip = loadShip, applyStats = applyShipStats,
         newPilot = function() return PilotSave.new(shipClass, 128, missions, outfits) end,
@@ -1945,6 +2024,29 @@ if os.getenv("EVO_STORYLINE_CHECK") then
         savedPilot = function() return PilotSave.read(saves, slot, decodePilot) end,
         launch = function() testLandingControls.action("launch") end }) }
 end
+if os.getenv("EVO_MESSAGES_CHECK") then
+    Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", 311))
+    dialogChecks[#dialogChecks + 1] = { run = MessagesCheck.new({ weapons = weapons, traffic = traffic, body = body,
+        pilot = flightStatus, missions = missionCatalog, systems = galaxy.systems, setRoute = setRoute, applyStats = applyShipStats,
+        open = function(object) openSpaceport(object, false) end,
+        launch = function() testLandingControls.action("launch") end,
+        jumpKey = function() jumpHeld = false; updateWarp(true, false, nil) end,
+        port = function() return landed end, warp = function() return warp end }) }
+end
+if os.getenv("EVO_KEYS_CHECK") then
+    Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", 317))
+    dialogChecks[#dialogChecks + 1] = { run = KeysCheck.new({ weapons = weapons, traffic = traffic, body = body,
+        pilot = flightStatus, missions = missionCatalog, galaxy = galaxy, outfits = outfits, route = route, setRoute = setRoute,
+        applyStats = applyShipStats, stellar = function() return stellarTarget end,
+        setStellar = function(object) stellarTarget = object end,
+        port = function() return landed end, warp = function() return warp end }) }
+end
+if os.getenv("EVO_HAZARD_CHECK") then
+    Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", 301))
+    dialogChecks[#dialogChecks + 1] = { run = HazardCheck.new({ weapons = weapons, traffic = traffic, body = body,
+        pilot = flightStatus, stats = function() return shipStats end, applyStats = applyShipStats,
+        port = function() return landed end, warp = function() return warp end }) }
+end
 if os.getenv("EVO_WEAPON_KILL_CHECK") then
     Kestrel.importScript(Resource.Descriptor.typedIdentified("LuaS", 252))
     dialogChecks[#dialogChecks + 1] = { run = WeaponKillCheck.new({ weapons = weapons, traffic = traffic, body = body,
@@ -1968,6 +2070,7 @@ if career then
         stats = function() return shipStats end, date = function() return readouts.date.text end,
         hud = function() return { hold = readouts.hold.text, credits = readouts.credits.text, shields = readouts.shields.text } end,
         route = function() return route[1] end, jumpBlocker = jumpBlocker,
+        naming = function() return FlightExit.naming end,
     }
     dialogChecks[#dialogChecks + 1] = { run = function() career:tick(careerControls) end }
 end
@@ -1991,6 +2094,7 @@ FlightAutopilot.env = {
         if not Spaceport.canLand(object) then return "Landing unavailable." end
         return flightStatus.playerCloaked and FlightCloak.landingRefusal or traffic.comms:landingRefusal(object)
     end,
+    askLanding = function(object) stellarTarget = object; traffic.comms:requestLanding(object) end,
     route = function() return route[1] end, jumpBlocker = jumpBlocker,
     warping = function() return warp ~= nil end, landed = function() return landed ~= nil and landed ~= false end,
     dying = function() return flightStatus.condition.dying or flightStatus.condition.destroyed end,
@@ -2264,6 +2368,7 @@ local function flightFrame()
             flightClick = nil
         end
         traffic.panel:input(scene, activeBindings, traffic, body.motion, flightStatus, shipStats, shipClass)
+        FlightKeys.current:input()
         if boardPressed then
             traffic.boarding:tryBoard()
             if traffic.boarding.view or traffic.comms.personOfferOpen then
@@ -2278,6 +2383,7 @@ local function flightFrame()
     local stepTime = math.min(dt, 1 / DamageRules.framesPerSecond) * Preferences.data.speed / 100
     local thrusting = false
     if landed then
+        FlightKeys.current.sequence = nil
         landHeld, jumpHeld, cycleHeld = land, jump, cycle
         if launchPressed then requestPortAction("launch") end
         updateSpaceport()
@@ -2298,7 +2404,16 @@ local function flightFrame()
             traffic.damage:requestEject(shipStats, eject)
             if gameStep then
                 local finished = traffic.damage:updatePlayer(flightClock.frame, shipStats)
-                traffic.panel:step(flightClock.frame, traffic, condition, warp ~= nil)
+                traffic.panel:step(flightClock.frame, traffic, condition, warp ~= nil, shipStats.interference)
+                if not warp and not condition.dying then
+                    traffic.messages:step(flightClock.frame, system, body.motion)
+                    -- WP6.34: the original's Command-K and Command-Option-K. Not on Ctrl: that is Fire Secondary's key.
+                    local keep = scene:keyDown(Key.LeftAlt)
+                    local empty = (keep or scene:keyDown(Key.LeftShift)) and Preferences.down(scene, activeBindings.jettison)
+                    if empty and not weapons.pods.held then traffic.messages.jettison(keep) end
+                    weapons.pods.held = empty
+                end
+                FlightKeys.current:step(flightClock.frame, warp ~= nil)
                 weapons:step(Preferences.down(scene, activeBindings.primaryFire), Preferences.down(scene, activeBindings.secondaryFire),
                     traffic.panel.target, traffic.panel.secondary, warp ~= nil, condition.dying or condition.disabled)
                 traffic.cloak:step(ship, flightClock.frame, shipStats.cloak,
@@ -2314,7 +2429,8 @@ local function flightFrame()
                 if gameStep then
                     if not condition.destroyed then
                         thrusting = FlightMotion.move(body, flightClock.frame, (right and 1 or 0) - (left and 1 or 0),
-                            thrust, reverse, burner, flightStatus, condition.dying)
+                            thrust, reverse, burner, flightStatus, condition.dying,
+                            not FlightAutopilot.active() and FlightKeys.current:face() or nil)
                     end
                 end
             end
@@ -2333,6 +2449,7 @@ end
 -- covers it.
 function FlightExit.leaveFlight(afterDeath)
     pauseFlight()
+    FlightCloak.tint(nil) -- the next step in flight puts it back
     for _, sound in pairs(sounds) do sound:stop() end
     traffic.panel:stop()
     scene:onKeyEvent(function() end)
@@ -2405,7 +2522,7 @@ function FlightExit.relayout(layout)
     flightWidth = layout.flightWidth
     viewWidth, viewHeight, flightZoom = layout.viewWidth, layout.viewHeight, layout.zoom
     layer.size = Size(viewWidth, viewHeight)
-    for _, entity in ipairs({ layer, emptyTrafficLayer, shownTrafficLayer, carrier, ship, weapons.layer }) do
+    for _, entity in ipairs({ layer, emptyTrafficLayer, shownTrafficLayer, carrier, ship, weapons.layer, weapons.asteroids.layer, weapons.pods.layer }) do
         zoomFlight(entity)
     end
     traffic.options.width, traffic.options.height = viewWidth, viewHeight
@@ -2440,7 +2557,7 @@ local isolatedCheck = os.getenv("EVO_FLIGHT_CONTROLS_CHECK") or os.getenv("EVO_C
     or os.getenv("EVO_MAP_CHECK") or os.getenv("EVO_JUMP_CHECK") or os.getenv("EVO_TRADE_CHECK")
     or os.getenv("EVO_OUTFIT_CHECK") or os.getenv("EVO_SHIPYARD_CHECK") or os.getenv("EVO_LEGAL_CHECK")
     or os.getenv("EVO_MISSION_CHECK") or os.getenv("EVO_PILOT_UI_CHECK") or os.getenv("EVO_SPAWN_CHECK")
-    or os.getenv("EVO_MISSION_TEXT_CHECK") or os.getenv("EVO_BOARDING_CHECK") or os.getenv("EVO_WEAPON_CHECK") or os.getenv("EVO_WEAPON_KILL_CHECK") or os.getenv("EVO_STORYLINE_CHECK") or os.getenv("EVO_JUMP_COMBAT_CHECK")
+    or os.getenv("EVO_MISSION_TEXT_CHECK") or os.getenv("EVO_BOARDING_CHECK") or os.getenv("EVO_WEAPON_CHECK") or os.getenv("EVO_WEAPON_KILL_CHECK") or os.getenv("EVO_KEYS_CHECK") or os.getenv("EVO_HAZARD_CHECK") or os.getenv("EVO_MESSAGES_CHECK") or os.getenv("EVO_STORYLINE_CHECK") or os.getenv("EVO_JUMP_COMBAT_CHECK")
     or os.getenv("EVO_PREFERENCES_CHECK") or os.getenv("EVO_EXTRAS_CHECK") == "flight" or os.getenv("EVO_AI_CHECK")
     or os.getenv("EVO_COMMUNICATIONS_CHECK") or os.getenv("EVO_MISSION_SHIPS_CHECK") or os.getenv("EVO_HIRE_ESCORT_CHECK")
     or os.getenv("EVO_MOUSE_CHECK") or os.getenv("EVO_JUMP_VISUAL_CHECK") or os.getenv("EVO_FORKLIFT_CHECK") or os.getenv("EVO_AUTOPILOT_CHECK")
@@ -2920,6 +3037,33 @@ local function mainScreen(returning)
         end
         show()
     end
+    -- Check for Updates. An engine built before it has no button.
+    options.updates = UpdateCheck.available(Kestrel) and function(done, handle)
+        local engine = mainCheck and mainCheck.updates or Kestrel
+        local state
+        engine.startUpdateCheck()
+        local function show()
+            state = engine.updateCheckState()
+            local lines, download = UpdateCheck.result(CrashReport.portVersion, state, engine.updateCheckReply())
+            local view = UpdateCheck.dialog(width, height, lines, download)
+            showDialog(view.layer)
+            handle.busyKey = view.key
+            dialog = { view = view, poll = function()
+                if engine.updateCheckState() ~= state then show() end
+            end, finish = function(action)
+                if action == "download" and not engine.openDownloadPage() then
+                    local failed = UpdateCheck.dialog(width, height, { "Your web browser could not be opened. The page is",
+                        UpdateCheck.address }, false)
+                    showDialog(failed.layer)
+                    handle.busyKey, dialog.view = failed.key, failed
+                    return
+                end
+                closeDialog()
+                done()
+            end }
+        end
+        show()
+    end or nil
     function options.actions.prefs(done, handle)
         prefsUI.open()
         handle.busyKey = function(event) prefsUI.key(event) end
@@ -2948,6 +3092,15 @@ local function mainScreen(returning)
             -- The check presses Open Mods Folder without a window opening.
             mainCheck.files = { openModsFolder = function() mainCheck.folderOpened = true return true end }
             mainCheck.controls.folderOpened = function() return mainCheck.folderOpened end
+            -- The check answers for GitHub, and opens no web page.
+            local updates = { state = 1, reply = "", opened = 0, started = 0 }
+            mainCheck.controls.updates = updates
+            mainCheck.updates = {
+                startUpdateCheck = function() updates.started = updates.started + 1 end,
+                updateCheckState = function() return updates.state end,
+                updateCheckReply = function() return updates.reply end,
+                openDownloadPage = function() updates.opened = updates.opened + 1 return updates.opened > 1 end,
+            }
             mainCheck.step = MainScreenCheck.new(mainCheck.controls)
         end
         checkControls = mainCheck.controls
@@ -2956,6 +3109,10 @@ local function mainScreen(returning)
         checkControls.mods = function()
             local view = dialog and dialog.view
             return view and view.rowButtons and view or nil
+        end
+        checkControls.updateDialog = function()
+            local view = dialog and dialog.view
+            return view and view.kind == "updates" and view or nil
         end
         checkControls.christen = function()
             local view = dialog and dialog.view

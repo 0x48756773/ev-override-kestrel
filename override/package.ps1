@@ -67,6 +67,9 @@ try {
     if ($LASTEXITCODE) { throw 'Scenario package compilation failed.' }
     & $kdl -f classic -o (Join-Path $folder 'override-core.rsrc') project.kdlproj ($layoutComponent.Replace('\', '/'))
     if ($LASTEXITCODE) { throw 'Game core compilation failed.' }
+    # WP6.38: the side panel's typeface, from the game's data.
+    & python -I -X utf8 (Join-Path $PSScriptRoot 'panel_font.py') (Join-Path $scenario 'EV Override.rsrc') (Join-Path $folder 'Fonts')
+    if ($LASTEXITCODE) { throw "Copying the panel's font failed." }
     if (-not $NoHD) {
         & python -I -X utf8 (Join-Path $PSScriptRoot 'hd_pack.py') pack $HDFolder (Join-Path $scenario 'Override Graphics.rsrc') `
             (Join-Path $scenario 'Override HD.rsrc') --cache (Join-Path $OutputRoot 'hd-cache') | Select-Object -Last 1

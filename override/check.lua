@@ -43,11 +43,12 @@ local function checkHyperspace(now, system, planets, body, readouts, sounds, fli
         assert(sounds.engine == nil, "The original has no engine sound (WP6.9)")
     end
     local leg = legs[legIndex]
+    local shown = flightStatus.explored[leg.to] and leg.name or "Unexplored System"
     assert(flightStatus.fuel == (system.id == leg.from and leg.fuel + 100 or leg.fuel)
            or step == "noFuel" or step == "restore", "Unexpected fuel during jump")
 
     if step == "select" then
-        assert(readouts.destination.text == "No destination", "Destination should start unselected")
+        assert(readouts.mode.text == "Nav System Off" and readouts.destination.text == "", "Destination should start unselected")
         assert(up + out == 0)
         if legIndex == 1 then
             for mass, days in pairs({ [1] = 1, [99] = 1, [100] = 2, [199] = 2, [200] = 3, [900] = 3 }) do
@@ -59,7 +60,7 @@ local function checkHyperspace(now, system, planets, body, readouts, sounds, fli
         end
         return 0, false, false, false, true
     elseif step == "withinRadius" then
-        assert(readouts.destination.text == leg.name and readouts.warp.text == "Fly beyond 1,000 px",
+        assert(readouts.mode.text == "Hyperspace" and readouts.destination.text == shown and readouts.warp.text == "Fly beyond 1,000 px",
                "Expected a selected destination inside the no-jump zone")
         step = "move"
         return 0, false, false, true
@@ -89,7 +90,7 @@ local function checkHyperspace(now, system, planets, body, readouts, sounds, fli
         step = "depart"
         return 0, false, false, false
     elseif step == "depart" then
-        assert(system.id == leg.from and readouts.destination.text == leg.name and readouts.warp.text == "J  Jump",
+        assert(system.id == leg.from and readouts.destination.text == shown and readouts.warp.text == "J  Jump",
                "Expected a jump-ready destination")
         assert(flightStatus.days == legIndex - 1)
         originLayer = world
@@ -153,7 +154,7 @@ local function checkHyperspace(now, system, planets, body, readouts, sounds, fli
         assert(out == 0, "Warp-out played more than once")
         -- Keep J down beyond the arrival cue to check that input is edge triggered.
         if now - arrived >= 0.25 then
-            assert(readouts.destination.text == "No destination")
+            assert(readouts.mode.text == "Nav System Off")
             print(string.format("Jumped to %s with %d fuel. Days elapsed %d.", system.name, leg.fuel, legIndex))
             if legIndex == 2 then
                 print("HYPERSPACE_ROUND_TRIP_OK")
@@ -178,7 +179,6 @@ function checkSolFlight(now, system, planets, ship, body, bindings, readouts, so
     assert(reduced and condition.shields >= 135 and condition.shields < condition.maxShields
         or not reduced and condition.shields == condition.maxShields, "Unexpected shield condition")
     assert(readouts.fuel.text == (reduced and "Fuel  3 jumps" or "Fuel  4 jumps"), "Unexpected fuel readout")
-    assert(readouts.speed.text == string.format("Speed  %.0f px/s", body.speed), "Speed readout is stale")
     if phase == "layout" then
         for _, ref in ipairs({ {"ALRT", 901}, {"jünk", 128}, {"përs", 129}, {"cicn", 20000},
                                {"snd ", 30002}, {"snd ", 154}, {"PICT", 10000} }) do

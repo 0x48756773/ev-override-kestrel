@@ -118,8 +118,8 @@ function ExtrasCheck.flight(c)
         waitFor(function()
             frames = frames + 1
             assert(pilot.playerCloaked, "Something ended the cloak")
-            assert(frames < 300, ("Cloak stalled: opacity %.2f fuel %s/%s"):format(c.cloak.opacity, pilot.fuel, fuel))
-            return c.cloak.opacity < 0.01 and pilot.fuel < fuel
+            assert(frames < 300, ("Cloak stalled: fuel %s/%s"):format(pilot.fuel, fuel))
+            return pilot.fuel < fuel
         end)
         -- A cloaked player can't fire.
         local made = c.weapons.totals.launched + c.weapons.totals.beams
@@ -128,7 +128,7 @@ function ExtrasCheck.flight(c)
         request("cloak", nil, nil, "key U")
         waitFor(function() return not pilot.playerCloaked end)
         assert(c.cloak.off.playingCount > 0)
-        waitFor(function() return c.cloak.opacity == 1 end)
+        waitFor(function() return not c.cloak.tinted end)
         print("CLOAK_LIVE_OK", pilot.fuel, tostring(pilot.playerCloaked))
     end)
     return function()

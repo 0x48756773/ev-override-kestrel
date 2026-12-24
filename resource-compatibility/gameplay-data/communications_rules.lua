@@ -1,4 +1,4 @@
-CommunicationsRules = { clearanceFrames = 1297 }
+CommunicationsRules = { clearanceFrames = 1297, approachRange = 250 }
 local Rules = CommunicationsRules
 local band = bit.band
 
@@ -165,7 +165,36 @@ function Rules.stellarClearance(stellar, epoch, frame)
 end
 
 function Rules.cleared(clearance, stellar, epoch, frame)
-    return clearance and clearance.stellar == stellar and clearance.epoch == epoch and frame < clearance.expires
+    return clearance and clearance.stellar == stellar and clearance.epoch == epoch
+        and clearance.expires ~= nil and frame < clearance.expires
+end
+
+-- WP6.39: a request that was granted, but whose final clearance waits until the ship is near. It never expires.
+function Rules.initialClearance(stellar, epoch)
+    return { stellar = stellar, epoch = epoch }
+end
+
+function Rules.awaiting(clearance, stellar, epoch)
+    return clearance and clearance.stellar == stellar and clearance.epoch == epoch and clearance.expires == nil
+end
+
+-- Final clearance is given this close to the stellar, each way. PowerPC 0x10027830.
+function Rules.nearStellar(dx, dy)
+    return math.abs(dx) < Rules.approachRange and math.abs(dy) < Rules.approachRange
+end
+
+-- The answer to a landing request (final = false), and the final clearance. random(n) is from 0. PowerPC 0x10027830.
+function Rules.landingReply(final, station, stellar, pilot, random)
+    local verb = station and "dock" or "land"
+    if not final then
+        local text = random(3) == 0 and stellar .. (station and " dockmaster" or " traffic control") .. " reads you"
+            or (station and "Docking" or "Landing") .. " request received"
+        return text .. (random(2) == 0 and ", " .. pilot or "") .. ". Begin initial approach."
+    end
+    local choice = random(3)
+    local text = choice == 0 and "Cleared to " .. verb .. ", " .. pilot .. ". "
+        or choice == 1 and pilot .. ", you’re cleared to " .. verb .. ". " or "You are cleared to " .. verb .. ". "
+    return text .. (random(2) == 0 and "Commence final approach." or "Welcome to " .. stellar .. ".")
 end
 
 function Rules.paidDeparture(record, tick)

@@ -103,13 +103,13 @@ function CombatPanelCheck.new(controls)
             end
             label.text = "Sol   36 ships   IFF + density scanner"
         end, ready = function(now)
+            -- The stellars come first, then the ships and the player.
+            local stellars = CombatPanelRules.radar({}, CombatPanelLayout.radar, body.motion,
+                traffic.system.navDefaults, {}, true, true, nil, panel.stellarLook) - 4
             local blips, framed = 0, 0
-            for index = 3, panel.blipCount, 4 do
-                local kind = panel.currentBlips[index]
-                if kind ~= "player" and kind ~= "stellar" then
-                    blips = blips + 1
-                    if panel.currentBlips[index + 1] then framed = framed + 1 end
-                end
+            for index = stellars + 3, panel.blipCount - 4, 4 do
+                blips = blips + 1
+                if panel.currentBlips[index + 1] == 2 then framed = framed + 1 end
             end
             assert(blips == 35, "Radar did not draw all 35 NPCs")
             assert(framed > 0 and framed < blips, "Scanner should distinguish heavy and light ships")
@@ -147,16 +147,16 @@ function CombatPanelCheck.new(controls)
         { name = "breakup", capture = true, apply = function()
             hit(normal, -normal.condition.maxArmor - 1)
             print("COMBAT_PANEL_TARGET_OK Tab and Shift+Tab through no target, owned ships skipped")
-        end, ready = function() return selected("normal", "Breaking up") end },
+        end, ready = function() return selected("normal", "Disabled") end },
         { name = "cycle-ammo", key = "key W" },
         { name = "ammunition", capture = true,
             ready = function() return panel.secondary == 130 and panel.readouts.secondary.text:sub(-4) == " - 7" end },
         { name = "cycle-fuel", key = "key W" },
         { name = "fuel", capture = true,
-            ready = function() return panel.secondary == 146 and panel.readouts.secondary.text:sub(-6) == " - 100" end },
+            ready = function() return panel.secondary == 146 and panel.readouts.secondary.text == panel.catalog.weaponNames[146] end },
         { name = "cycle-unlimited", key = "key W" },
         { name = "unlimited", capture = true,
-            ready = function() return panel.secondary == 191 and panel.readouts.secondary.text == "Forklift" end },
+            ready = function() return panel.secondary == 191 and panel.readouts.secondary.text == panel.catalog.weaponNames[191] end },
         { name = "cycle-none", key = "key W" },
         { name = "secondary-none", capture = true,
             ready = function() return not panel.secondary and panel.readouts.secondary.text == "No Secondary Weapon" end },

@@ -337,6 +337,33 @@ function checkOutfitter(mode, now, c)
         c.open()
         act(c, "select", 153)
         assert(view ~= c.view() and c.view().selected == 153)
+        -- One map a visit: a Shift-click for five and an Alt-click for the most buy one between them. Opening the outfitter
+        -- again sells another. The picture has two owned, which show no number. The pilot doesn't keep them.
+        local explored, before = {}, pilot.credits
+        for id in pairs(pilot.explored) do explored[id] = true end
+        act(c, "select", 165)
+        act(c, "buy", OutfitRules.clickQuantity(true, false))
+        view = c.view()
+        assert(pilot.outfits[165] == 1 and pilot.credits == before - 2500 and view.lastMoved == 1)
+        assert(view.message == "You've already bought a map here." and view.buy.alpha < 1, tostring(view.message))
+        view.forceAlt = true
+        act(c, "buy")
+        view.forceAlt = false
+        assert(pilot.outfits[165] == 1 and view.lastMoved == 0)
+        act(c, "leave")
+        c.open()
+        act(c, "select", 165)
+        assert(not c.view().buyRefusal, tostring(c.view().buyRefusal))
+        act(c, "buy")
+        assert(pilot.outfits[165] == 2 and pilot.credits == before - 5000)
+        pilot.outfits[165], pilot.credits = nil, before
+        for id in pairs(pilot.explored) do if not explored[id] then pilot.explored[id] = nil end end
+        c.save()
+        assert(saved(c) == assert(PilotSave.encode(pilot)), "The pilot wasn't saved")
+        pilot.outfits[165] = 2
+        act(c, "select", 165)
+        pilot.outfits[165] = nil
+        print("OUTFIT_MAP_LIMIT_OK")
         itemClick(c, "capture", items.leave)
     elseif live.step == 5 and not view then
         assert(c.port.view().object.id == earthId)

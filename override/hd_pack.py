@@ -65,6 +65,7 @@ LANDING_PICT_IDS = range(10000, 10064)
 # The status panel (PICT 128 in Override Titles) in the darker greens of the HD target drawings. Its three greens
 # are swapped and its grey frame is kept. The colours the game draws on it are CombatPanelLayout.hdColors.
 PANEL_PICT_ID = 128
+ARMOR_PICT_ID = 160  # the labels that cover the panel's when the shields are gone, in EV Override
 PANEL_GREENS = {(0, 34, 0): (4, 16, 11), (0, 68, 0): (19, 61, 36), (0, 153, 0): (60, 158, 87)}
 
 # Reads the status panel's PICT. Loaded by path: the launchers run this script with python -I, which leaves its folder
@@ -495,22 +496,29 @@ def landing_pictures(graphics_path):
 
 
 def panel_picture(graphics_path, log=print):
-    """[(sïmg ID, name, data)] for the recoloured status panel, from the titles fork beside the graphics fork."""
-    titles_path = os.path.join(os.path.dirname(graphics_path), 'Override Titles.rsrc')
-    entry = read_fork(titles_path).get('PICT', {}).get(PANEL_PICT_ID) if os.path.exists(titles_path) else None
-    if not entry:
-        log(f'HD panel skipped: no PICT {PANEL_PICT_ID} in {titles_path}')
-        return []
+    """[(sïmg ID, name, data)] for the recoloured status panel, from the titles and application forks beside the
+    graphics fork."""
+    entries = []
+    for fork, pict_id in (('Override Titles.rsrc', PANEL_PICT_ID), ('EV Override.rsrc', ARMOR_PICT_ID)):
+        path = os.path.join(os.path.dirname(graphics_path), fork)
+        entry = read_fork(path).get('PICT', {}).get(pict_id) if os.path.exists(path) else None
+        if entry:
+            entries.append((pict_id, entry))
+        else:
+            log(f'HD panel skipped: no PICT {pict_id} in {path}')
     spec = importlib.util.spec_from_file_location('pict_reference', PICT_READER)
     reader = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(reader)
-    width, height, rgba = reader.decode(entry[1])
-    for i in range(0, len(rgba), 4):
-        green = PANEL_GREENS.get(tuple(rgba[i:i + 3]))
-        if green:
-            rgba[i:i + 3] = bytes(green)
-    log(f'HD panel: PICT {PANEL_PICT_ID} in the dark green palette')
-    return [(PANEL_PICT_ID, 'dark green panel', b'PNG ' + png_rgba(width, height, rgba))]
+    out = []
+    for pict_id, entry in entries:
+        width, height, rgba = reader.decode(entry[1])
+        for i in range(0, len(rgba), 4):
+            green = PANEL_GREENS.get(tuple(rgba[i:i + 3]))
+            if green:
+                rgba[i:i + 3] = bytes(green)
+        log(f'HD panel: PICT {pict_id} in the dark green palette')
+        out.append((pict_id, 'dark green panel', b'PNG ' + png_rgba(width, height, rgba)))
+    return out
 
 
 def pack_key(folder, graphics_path):

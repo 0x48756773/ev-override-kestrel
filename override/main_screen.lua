@@ -264,6 +264,7 @@ options:
   forklift()      -> run the forklift unlock (0x10046348); returns whether it was granted
   haiku(done)     -> show the haikus (X), then call done()
   mods(done)      -> show the Mod Manager (M or the Mods button, a port addition), then call done()
+  updates(done)   -> show Check for Updates (U or its button, a port addition), then call done()
   animate         -> run the opening animation now (startup, after About, back from flight)
   titleMusic      -> the playing title music, stopped by Enter Ship and About
   intro()         -> whether Enter Ship owes the loaded pilot its intro screen (a pilot new this session)
@@ -421,7 +422,7 @@ function MainScreen.install(options)
         options.bible(function() busy = false; handle.busyKey = nil end, handle)
     end
     if options.bible then
-        options.bibleButton = ClassicDialog.textButton(root, { x = 342, y = 541, width = 148, height = 25 },
+        options.bibleButton = ClassicDialog.textButton(root, { x = 342, y = 541, width = 148, height = 23 },
             "Override Bible (B)", ClassicDialog.font(13), openBible)
         options.bibleButton.hidden = true
         handle.bibleButton = options.bibleButton
@@ -433,9 +434,20 @@ function MainScreen.install(options)
         options.mods(function() busy = false; handle.busyKey = nil end, handle)
     end
     if options.mods then
-        handle.modsButton = ClassicDialog.textButton(root, { x = 342, y = 571, width = 148, height = 25 },
+        handle.modsButton = ClassicDialog.textButton(root, { x = 342, y = 568, width = 148, height = 23 },
             "Mods (M)", ClassicDialog.font(13), openMods)
         handle.modsButton.hidden = true
+        place(width, height)
+    end
+    local function openUpdates()
+        if busy or animation or overlay or handle.phase ~= "ready" then return end
+        busy = true
+        options.updates(function() busy = false; handle.busyKey = nil end, handle)
+    end
+    if options.updates then
+        handle.updatesButton = ClassicDialog.textButton(root, { x = 342, y = 595, width = 148, height = 23 },
+            "Check for Updates (U)", ClassicDialog.font(13), openUpdates)
+        handle.updatesButton.hidden = true
         place(width, height)
     end
     local function showOverlay(entity)
@@ -673,6 +685,7 @@ function MainScreen.install(options)
             return
         end
         if event.key == Key.M and options.mods then openMods() return end
+        if event.key == Key.U and options.updates then openUpdates() return end
         for name, item in pairs(MainScreen.keys) do
             if event.key == Key[name] then act(item) return end
         end
@@ -683,6 +696,7 @@ function MainScreen.install(options)
         if options.update then options.update(now) end
         if handle.bibleButton then handle.bibleButton.hidden = busy or animation ~= nil or overlay ~= nil end
         if handle.modsButton then handle.modsButton.hidden = busy or animation ~= nil or overlay ~= nil end
+        if handle.updatesButton then handle.updatesButton.hidden = busy or animation ~= nil or overlay ~= nil end
         if animation then stepAnimation(now) end
         if overlay and overlay.kind == "credits" then
             if overlay.music then overlay.music.step() end

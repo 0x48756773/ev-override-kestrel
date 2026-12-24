@@ -240,7 +240,7 @@ function checkCommodityTrade(mode, now, c)
         c.port.action("exchange")
         view = assert(c.view())
         assert(view.rows[2].price == 408 and view.eventMessage == pollution)
-        assert(c.readouts.hold.text == "Free hold  10 tons" and c.readouts.credits.text == "Credits  5920")
+        assert(c.readouts.hold.text == "Free hold  10 tons" and c.readouts.credits.text == "5,920")
         print("COMMODITY_TRADE_COLD_RESTORE_OK")
         return "done"
     end

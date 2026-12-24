@@ -27,9 +27,7 @@ function CombatPanel.load(outfits)
     for index = 1, matches.count do
         local weapon = assert(ClassicRecord.load(matches:at(index), OverrideLayouts["wëap"]))
         catalog.weapons[weapon.id] = weapon
-        local outfit = outfits.outfits[catalog.weaponOutfits[weapon.id]]
-        local short = outfit and outfit.shortName
-        catalog.weaponNames[weapon.id] = short and short ~= "" and short or weapon.name
+        catalog.weaponNames[weapon.id] = weapon.name
     end
     return catalog
 end
@@ -73,6 +71,7 @@ function CombatPanel.drawArt(art, margin)
         art:drawMacintoshPicture(Legacy.Macintosh.Picture(reference("PICT", layout.picture)), bounds)
     end
     art:rebuildEntityTexture()
+    colors.hd = hdArt and true or false
     return colors
 end
 
@@ -88,36 +87,43 @@ function CombatPanel.new(scene, width, height, outfits, loadCue)
     local entity = ClassicDialog.position(SceneEntity(art), width - layout.width, layout.top)
     scene:addEntity(entity)
 
-    local font = FontManager.addFont(Font.namedFont(layout.font.name, layout.font.points))
-    local compact = FontManager.addFont(Font.namedFont(layout.font.name, layout.font.compactPoints))
+    local spare = { face = FontManager.addFont(Font.namedFont(layout.spare.name, layout.spare.points)), lineHeight = layout.spare.lineHeight }
+    local found = Font.pathFor(layout.font.name):lower():find(layout.font.name:lower(), 1, true)
+    local font = found and { face = FontManager.addFont(Font.pixelFont(layout.font.name, layout.font.pixels)),
+        lineHeight = layout.font.lineHeight } or spare
+    if not found then print("PANEL_FONT_MISSING " .. layout.font.name) end
     local view = setmetatable({ entity = entity, strip = strip, art = art, margin = margin, colors = colors, catalog = CombatPanel.load(outfits),
-        readouts = {}, labels = {}, values = {}, currentBlips = {}, nextBlips = {}, blipCount = 0,
-        dotRect = Rect(0, 0, 0, 0), alertState = {}, cargoCounts = {},
-        armor = surface(entity, layout.armorLabel), radar = surface(entity, layout.radar),
+        -- readouts: what the panel shows, for the checks. nav: the navigation system's mode (CombatPanelRules.navigation).
+        readouts = {}, wells = {}, values = {}, font = font, spare = spare, nav = nil,
+        currentBlips = {}, nextBlips = {}, blipCount = 0,
+        dotRect = Rect(0, 0, 0, 0), alertState = {},
+        -- WP6.33: the static's pictures go in this holder, under the radar's own canvas.
+        staticHolder = ClassicDialog.attach(entity, SceneEntity(Canvas(Size(1, 1))), layout.static.x, layout.static.y),
+        staticPictures = {}, sensors = os.getenv("EVO_HAZARDS") ~= "off",
+        label = surface(entity, layout.label), radar = surface(entity, layout.radar),
         shield = surface(entity, layout.shield), fuel = surface(entity, layout.fuel),
         blueprint = surface(entity, layout.targetPicture), alerts = { red = loadCue(370), klaxon = loadCue(350) } },
         CombatPanel)
-    view.armor.font = font
-    for name, frame in pairs(layout.text) do
-        local canvas = surface(entity, frame, frame.width, layout.font.rowHeight)
-        canvas.font = frame.compact and compact or font
-        canvas.penColor = colors[frame.color or "text"]
-        view.labels[name] = canvas
+    for name, frame in pairs(layout.wells) do view.wells[name] = { canvas = surface(entity, frame), key = "" } end
+    for _, name in ipairs({ "mode", "destination", "secondary", "target", "targetStatus", "affiliation", "free", "special",
+        "credits" }) do
         view.readouts[name] = { text = "" }
     end
-    view.readouts.shields, view.readouts.fuel = { text = "" }, { text = "" }
-    view.textOrigin = Point(0, 0)
     return view
 end
 
 -- WP6.29: the HD Remaster was switched. Everything is drawn again, in the other colours, on the next frame.
 function CombatPanel:refreshArt()
     self.colors = CombatPanel.drawArt(self.art, self.margin)
-    for name, canvas in pairs(self.labels) do
-        canvas.penColor = self.colors[layout.text[name].color or "text"]
-        self.readouts[name].stale = true
+    for _, well in pairs(self.wells) do well.key = false end
+    self.values, self.blipCount, self.static = {}, false, nil
+    for index, entity in pairs(self.staticPictures) do
+        if entity then
+            entity.hidden = true
+            self.staticHolder:removeChildEntity(entity)
+        end
+        self.staticPictures[index] = nil
     end
-    self.values, self.blipCount = {}, false
 end
 
 -- WP6.8: the panel keeps the top-right corner of a resized screen.
@@ -131,67 +137,169 @@ function CombatPanel:stop()
     for _, cue in pairs(self.alerts) do cue:stop() end
 end
 
-function CombatPanel:setText(name, text, suffix, display)
-    local readout = self.readouts[name]
-    if readout.text == text and not readout.stale then return end
-    readout.text, readout.stale = text, nil
-    -- Keep the canvas dimensions fixed as the text changes. Setting text on a
-    -- live TextEntity here can fault when the approach prompt becomes "L  Land".
-    local canvas, frame = self.labels[name], layout.text[name]
+-- Draws a well's lines, if they have changed. A line is { text, color, x, baseline, suffix }: x = nil centres it, and
+-- "next" carries on from the line before. A centred line that is too wide loses its end, but not its suffix.
+function CombatPanel:drawWell(name, lines)
+    local well, frame = self.wells[name], layout.wells[name]
+    local parts = {}
+    for index, line in ipairs(lines) do parts[index] = line[1] .. "\1" .. line[2] end
+    local key = table.concat(parts, "\2")
+    if key == well.key then return end
+    well.key = key
+    local canvas, x = well.canvas, 0
     canvas:clear()
-    text = display or text
-    if text ~= "" then
-        if canvas:layoutText(text).width > frame.width then
-            suffix = suffix or ""
-            text = text:sub(1, #text - #suffix)
-            local length, width = #text
-            repeat
-                repeat length = length - 1 until length == 0 or text:byte(length + 1) >= 192 or text:byte(length + 1) < 128
-                width = canvas:layoutText(text:sub(1, length) .. "…" .. suffix).width
-            until length == 0 or width <= frame.width
+    for _, line in ipairs(lines) do
+        local text, suffix = line[1], line[5] or ""
+        if text ~= "" then
+            local font = text:find("[^ -~]") and self.spare or self.font
+            canvas.font, canvas.penColor = font.face, self.colors[line[2]]
+            -- The typesetter adds 5 px to every width.
+            local width = canvas:layoutText(text).width - 5
+            if not line[3] and width > frame.width then
+                text = text:sub(1, #text - #suffix)
+                local length = #text
+                repeat
+                    repeat length = length - 1 until length == 0 or text:byte(length + 1) >= 192 or text:byte(length + 1) < 128
+                    width = canvas:layoutText(text:sub(1, length) .. "..." .. suffix).width - 5
+                until length == 0 or width <= frame.width
+            end
+            if not line[3] then x = math.floor((frame.width - width) / 2)
+            elseif line[3] ~= "next" then x = line[3] - frame.x end
+            -- The typesetter puts the baseline a line height below the point.
+            canvas:drawText(Point(x, line[4] - frame.y - font.lineHeight))
+            x = x + width
         end
-        canvas:drawText(self.textOrigin)
     end
     canvas:rebuildEntityTexture()
 end
 
-function CombatPanel:drawBar(name, amount, color)
+local function pattern(id)
+    local descriptor = reference("ppat", id)
+    local reader = descriptor:valid() and Resource.Reader(descriptor)
+    if not reader or not reader.isValid then return nil, "is missing" end
+    local bytes = {}
+    while reader.bytesAvailable do bytes[#bytes + 1] = string.char(reader:readByte()) end
+    return RadarStatic.decode(table.concat(bytes))
+end
+
+-- Fills the canvas's first width pixels with a ppat. Port choice: with the HD panel, it takes the panel's darker green.
+function CombatPanel:fillPattern(canvas, tiles, width, height)
+    local tint, rect, pens = self.colors.hd and layout.hdColors.pattern, Rect(0, 0, 1, 1), {}
+    RadarStatic.tile(tiles, width, height, function(x, y, run, rgb)
+        local pen = pens[rgb]
+        if not pen then
+            local green = rgb[2] / 255
+            pen = tint and Color(math.floor(tint[1] * green), math.floor(tint[2] * green), math.floor(tint[3] * green), 255)
+                or Color(rgb[1], rgb[2], rgb[3], 255)
+            pens[rgb] = pen
+        end
+        canvas.penColor = pen
+        rect.x, rect.y, rect.width = x, y, run
+        canvas:fillRect(rect)
+    end)
+end
+
+-- amount in color, then up to rest in the darkest green. color "armor" is the armor's pattern.
+function CombatPanel:drawBar(name, amount, color, rest)
     local frame, canvas = layout[name], self[name]
-    local width = math.floor(frame.width * amount + 0.5)
-    if width == self.values[name] and color == self.values[name .. "Color"] then return end
-    self.values[name], self.values[name .. "Color"] = width, color
+    local width, whole = math.floor(frame.width * amount), math.floor(frame.width * (rest or 0))
+    local key = width .. color .. whole
+    if key == self.values[name] then return end
+    self.values[name] = key
     canvas:clear()
+    if whole > width then
+        canvas.penColor = self.colors.rest
+        canvas:fillRect(Rect(0, 0, whole, frame.height))
+    end
     if width > 0 then
-        canvas.penColor = color
-        canvas:fillRect(Rect(0, 0, width, frame.height))
+        if color == "armor" and self.armorPattern == nil then
+            local tiles, problem = pattern(layout.label.pattern)
+            if not tiles then print("ARMOR_PATTERN_SKIPPED " .. layout.label.pattern .. " " .. problem) end
+            self.armorPattern = tiles or false
+        end
+        if color == "armor" and self.armorPattern then
+            self:fillPattern(canvas, self.armorPattern, width, frame.height)
+        else
+            canvas.penColor = self.colors[color] or self.colors.dim
+            canvas:fillRect(Rect(0, 0, width, frame.height))
+        end
     end
     canvas:rebuildEntityTexture()
 end
 
 function CombatPanel:drawBars(pilot, stats)
     local condition = pilot.condition
-    local shields, armor, fuel = rules.bars(condition, pilot.fuel, stats.Fuel)
-    local damaged = condition.pool < 0
-    self.readouts.shields.text = ("Shields  %d / %d"):format(condition.shields, condition.maxShields)
-    self.readouts.fuel.text = ("Fuel  %g jumps"):format(pilot.fuel / Hyperspace.fuelPerJump)
-    self:drawBar("shield", damaged and armor or shields, damaged and self.colors.armor or self.colors.shield)
-    self:drawBar("fuel", fuel, self.colors.fuel)
-    if self.values.armor == damaged then return end
-    self.values.armor = damaged
-    self.armor:clear()
-    if damaged then
-        self.armor.penColor = self.colors.background
-        self.armor:fillRect(Rect(0, 0, layout.armorLabel.width, layout.armorLabel.height))
-        self.armor.penColor = self.colors.armor
-        self.armor:layoutText("Armor:")
-        self.armor:drawText(Point(layout.armorLabel.textX, layout.armorLabel.textY))
+    local shields, armor = rules.bars(condition, pilot.fuel, stats.Fuel)
+    local jumps, fuel = rules.fuelBar(pilot.fuel, stats.Fuel, Hyperspace.fuelPerJump)
+    local damaged = condition.pool <= 0
+    if condition.dying then shields, armor, jumps, fuel = 0, 0, 0, 0 end
+    -- The original draws no armor for the forklift.
+    if pilot.shipId == 191 then armor = 0 end
+    self:drawBar("shield", damaged and armor or shields, damaged and "armor" or "dim")
+    self:drawBar("fuel", jumps, "dim", fuel)
+    if self.values.damaged == damaged then return end
+    self.values.damaged = damaged
+    local canvas, frame = self.label, layout.label
+    canvas:clear()
+    local picture = damaged and reference("PICT", frame.picture)
+    if picture and picture:valid() then
+        local bounds = Rect(0, 0, frame.width, frame.height)
+        local hd = self.colors.hd and SpriteIndex.hdPicture(frame.picture, frame.width, frame.height)
+        if hd then canvas:drawStaticImage(hd, bounds)
+        else canvas:drawMacintoshPicture(Legacy.Macintosh.Picture(picture), bounds) end
     end
-    self.armor:rebuildEntityTexture()
+    canvas:rebuildEntityTexture()
 end
 
-function CombatPanel:drawRadar(system, ships, origin, iff, scanner)
+-- name: the stellar or system selected, if any. jumping, ready: CombatPanelRules.navigation.
+function CombatPanel:drawNavigation(name, jumping, ready)
+    local frame = layout.wells.nav
+    local mode, modeBright, destination, bright = rules.navigation(self.nav, name, jumping, ready)
+    self.readouts.mode.text, self.readouts.destination.text = mode, destination or ""
+    self:drawWell("nav", { { mode, modeBright and "text" or "dim", nil, destination and frame.title or frame.off },
+        { destination or "", bright and "text" or "dim", nil, frame.name } })
+end
+
+-- WP6.33: one of the ten pictures of static, drawn the first time it is wanted. false if its ppat is missing or bad.
+function CombatPanel:staticPicture(index)
+    local entity = self.staticPictures[index]
+    if entity ~= nil then return entity end
+    self.staticPictures[index] = false
+    local tiles, problem = pattern(RadarStatic.first + index)
+    if not tiles then
+        print("RADAR_STATIC_SKIPPED " .. RadarStatic.first + index .. " " .. problem)
+        return false
+    end
+    local frame = layout.static
+    local canvas = Canvas(Size(frame.width, frame.height))
+    canvas.penColor = Color(0, 0, 0, 255)
+    canvas:fillRect(Rect(0, 0, frame.width, frame.height))
+    self:fillPattern(canvas, tiles, frame.width, frame.height)
+    canvas:rebuildEntityTexture()
+    entity = ClassicDialog.attach(self.staticHolder, SceneEntity(canvas), 0, 0)
+    entity.hidden = true
+    self.staticPictures[index] = entity
+    return entity
+end
+
+-- Shows one picture of static, or none (nil).
+function CombatPanel:showStatic(index)
+    if index == self.static then return end
+    local shown = self.static and self.staticPictures[self.static]
+    if shown then shown.hidden = true end
+    self.static = index
+    local entity = index and self:staticPicture(index)
+    if entity then entity.hidden = false end
+end
+
+-- plotting: the navigation system is set to hyperspace, so the player means to fly outwards.
+function CombatPanel:drawRadar(system, ships, origin, iff, scanner, plotting)
     local output, previous = self.nextBlips, self.currentBlips
-    local count = rules.radar(output, layout.radar, origin, system.navDefaults, ships, iff, scanner)
+    local count
+    if self.static then count = rules.radar(output, layout.radar, origin, {}, {}, iff) -- only the player's dot
+    else count = rules.radar(output, layout.radar, origin, system.navDefaults, ships, iff, scanner, self.blink and self.target or nil,
+        self.stellarLook) end
+    if not self.blink and not plotting then count = rules.radarArrow(output, count, origin, system.navDefaults) end
     local dirty = count ~= self.blipCount
     if not dirty then
         for index = 1, count do
@@ -202,37 +310,53 @@ function CombatPanel:drawRadar(system, ships, origin, iff, scanner)
     self.nextBlips, self.currentBlips, self.blipCount = previous, output, count
     local canvas, rect, radar = self.radar, self.dotRect, layout.radar
     canvas:clear()
+    local function fill(x, y, width, height)
+        rect.x, rect.y, rect.width, rect.height = x, y, width, height
+        canvas:fillRect(rect)
+    end
     for index = 1, count, 4 do
-        local kind = output[index + 2]
-        local size = (kind == "stellar" or kind == "player") and radar.largeDot or radar.dot
-        rect.x, rect.y, rect.width, rect.height = output[index], output[index + 1], size, size
-        canvas.penColor = self.colors[kind]
-        if output[index + 3] then
-            -- Four one-pixel edges keep a centred 3x3 outline at every canvas scale.
-            local x, y = rect.x, rect.y
-            rect.x, rect.y, rect.width, rect.height = x - 1, y - 1, 3, 1
-            canvas:fillRect(rect)
-            rect.y = y + 1
-            canvas:fillRect(rect)
-            rect.y, rect.width = y, 1
-            canvas:fillRect(rect)
-            rect.x = x + 1
-            canvas:fillRect(rect)
-        else
-            canvas:fillRect(rect)
-        end
+        local x, y, kind, size = output[index], output[index + 1], output[index + 2], output[index + 3]
+        canvas.penColor = self.colors[kind] or self.colors[radar.kinds[kind]]
+        if kind == "arrow" then
+            for _, line in ipairs({ rules.arrowLines(radar, x) }) do
+                canvas:drawLine(Point(line[1], line[2]), Point(line[3], line[4]), 1)
+            end
+        elseif size == 4 then
+            -- The original frames an oval of four pixels: its corners and middle are empty.
+            fill(x - 1, y - 2, 2, 1)
+            fill(x - 1, y + 1, 2, 1)
+            fill(x - 2, y - 1, 1, 2)
+            fill(x + 1, y - 1, 1, 2)
+        elseif size == 2 then fill(x - 1, y - 1, 2, 2)
+        else fill(x, y, 1, 1) end
     end
     canvas:rebuildEntityTexture()
 end
 
-function CombatPanel:drawTarget()
+function CombatPanel:drawTarget(pilot)
     local ship = self.target
     if ship and (not rules.present(ship) or (self.ownedTarget ~= ship and not rules.targetable(ship))) then
         ship, self.target, self.ownedTarget = nil, nil, nil
     end
-    self:setText("target", ship and rules.targetName(ship) or "No Target")
-    self:setText("targetStatus", ship and rules.targetStatus(ship.condition) or "")
-    self:setText("government", ship and self.catalog.government[ship.govt - 127] or "")
+    local frame, readouts = layout.wells.target, self.readouts
+    if ship then
+        local mission = ship.mission and pilot.tracker.instances[ship.mission]
+        local name = rules.targetName(ship, mission and mission.details.specialShipName)
+        local label, value = rules.targetStatus(ship.condition)
+        local affiliation = rules.affiliation(ship, self.catalog.government)
+        readouts.target.text, readouts.targetStatus.text, readouts.affiliation.text = name, label .. value, affiliation
+        -- The original's one ship with a line of its own.
+        if ship.person and ship.person.id == 639 then
+            self:drawWell("target", { { name, "text", nil, frame.name }, { "Ambrosia", "text", nil, frame.status } })
+        else
+            self:drawWell("target", { { name, "text", nil, frame.name }, { label, "dim", frame.left, frame.status },
+                { value, "text", label ~= "" and "next" or frame.left, frame.status },
+                { affiliation, "dim", frame.right, frame.status } })
+        end
+    else
+        readouts.target.text, readouts.targetStatus.text, readouts.affiliation.text = "No Target", "", ""
+        self:drawWell("target", { { "No Target", "dim", nil, frame.none } })
+    end
     local id = ship and ship.shipId or false
     if id == self.values.blueprint then return end
     self.values.blueprint = id
@@ -242,7 +366,6 @@ function CombatPanel:drawTarget()
     if picture then
         SpriteIndex.drawPicture(canvas, rules.targetPicture(id), Rect(0, 0, frame.width, frame.height), picture)
     end
-    self:setText("fallback", id and not picture and "No blueprint" or "")
     canvas:rebuildEntityTexture()
 end
 
@@ -271,53 +394,48 @@ function CombatPanel:drawWeapon(pilot, stats, class)
     local state = self:weaponState(pilot, stats, class)
     local id = self.secondary
     local weapon = id and self.catalog.weapons[id]
-    if not weapon or (state.weapons[id] or 0) <= 0 then
-        self.secondary = nil
-        self:setText("secondary", "No Secondary Weapon")
-        return
+    local text, suffix = "No Secondary Weapon", ""
+    if weapon and (state.weapons[id] or 0) > 0 then
+        local remaining = rules.weaponRemaining(weapon, state.ammunition)
+        suffix = remaining and (" - " .. remaining) or ""
+        text = self.catalog.weaponNames[id] .. suffix
+    else
+        weapon, self.secondary = nil, nil
     end
-    local remaining = rules.weaponRemaining(weapon, state.ammunition, pilot.fuel)
-    local name = self.catalog.weaponNames[id]
-    local suffix = remaining and (" - " .. remaining) or ""
-    self:setText("secondary", name .. suffix, suffix)
+    self.readouts.secondary.text = text
+    self:drawWell("secondary", { { text, weapon and "text" or "dim", nil, layout.wells.secondary.name, suffix } })
 end
 
-function CombatPanel:drawCargo(pilot, missions, market)
-    local counts = self.cargoCounts
-    for id in pairs(counts) do counts[id] = nil end
-    for _, instance in pairs(pilot.tracker.instances) do
-        local tons = missions:carriedTons(instance)
-        if tons > 0 then
-            local id = instance.details.cargoTypeId or -1
-            counts[id] = (counts[id] or 0) + tons
-        end
-    end
-    local first, second, special = "", "", ""
+-- free: the hold's free tons.
+function CombatPanel:drawCargo(pilot, missions, market, free)
+    local frame, names, lines = layout.wells.cargo, {}, {}
     for id = 1, CommodityTrade.count do
-        local tons = (pilot.cargo[id] or 0) + (counts[id - 1] or 0)
-        counts[id - 1] = nil
-        if tons > 0 then
-            local entry = self.catalog.commodities[id] .. tons
-            if id <= 3 then first = first .. (first ~= "" and "  " or "") .. entry
-            else second = second .. (second ~= "" and "  " or "") .. entry end
-        end
-    end
-    for id = 6, #self.catalog.cargo - 1 do
-        if counts[id] then
-            special = special .. (special ~= "" and "  " or "") .. self.catalog.cargo[id + 1] .. " " .. counts[id]
-            counts[id] = nil
-        end
-    end
-    local other = 0
-    for _, tons in pairs(counts) do other = other + tons end
-    if other > 0 then special = special .. (special ~= "" and "  " or "") .. "Special: " .. other end
-    for _, id in ipairs(market and market.ids or {}) do
         local tons = pilot.cargo[id] or 0
-        if tons > 0 then special = special .. (special ~= "" and "  " or "") .. market.goods[id].shortName .. " " .. tons end
+        if tons > 0 then
+            local baseline = frame.first + (id - 1) * frame.row
+            lines[#lines + 1] = { self.catalog.commodities[id], "dim", frame.left, baseline }
+            lines[#lines + 1] = { tostring(tons), "text", frame.tons, baseline }
+        end
     end
-    self:setText("cargo", first)
-    self:setText("cargoSecond", second)
-    self:setText("cargoMore", special)
+    for _, instance in pairs(pilot.tracker.instances) do
+        local kind = missions:cargoAboard(instance)
+        if kind then names[#names + 1] = self.catalog.cargo[kind + 1] or "" end
+    end
+    for _, id in ipairs(market and market.ids or {}) do
+        if (pilot.cargo[id] or 0) > 0 then names[#names + 1] = market.goods[id].shortName end
+    end
+    local special, credits = rules.special(names), rules.credits(pilot.credits)
+    free = tostring(math.max(0, free))
+    self.readouts.free.text, self.readouts.special.text, self.readouts.credits.text = free, special or "", credits
+    lines[#lines + 1] = { "Free:", "dim", frame.right, frame.free }
+    lines[#lines + 1] = { free, "text", frame.freeTons, frame.free }
+    if special then
+        lines[#lines + 1] = { "Special:", "dim", frame.right, frame.special }
+        lines[#lines + 1] = { special, "text", frame.inset, frame.specialName }
+    end
+    lines[#lines + 1] = { "Credits:", "dim", frame.right, frame.credits }
+    lines[#lines + 1] = { credits, "text", frame.inset, frame.creditsValue }
+    self:drawWell("cargo", lines)
 end
 
 function CombatPanel:input(scene, bindings, traffic, origin, pilot, stats, class)
@@ -329,23 +447,39 @@ function CombatPanel:input(scene, bindings, traffic, origin, pilot, stats, class
         self.lastHostileTarget = nil
         self.ownedTarget = includeOwned and self.target or nil
     end
-    local hostile = Preferences.flightExtrasEnabled() and Preferences.down(scene, bindings.hostileTarget)
+    -- WP6.37: the original's key takes the nearest hostile. The flight extras (WP6.22) step through them all instead.
+    local hostile = Preferences.down(scene, bindings.hostileTarget)
     if hostile and not self.hostileHeld then
-        local current = self.target == self.lastHostileTarget and self.target or nil
-        self.target = rules.cycleTarget(traffic.ships, origin, current, 1, false, true)
-        self.lastHostileTarget = self.target
-        self.ownedTarget = nil
+        local any = scene:keyDown(Key.LeftAlt)
+        if any or not Preferences.flightExtrasEnabled() then
+            self.target = rules.nearestTarget(traffic.ships, origin, any)
+        else
+            local current = self.target == self.lastHostileTarget and self.target or nil
+            self.target = rules.cycleTarget(traffic.ships, origin, current, 1, false, true)
+        end
+        self.lastHostileTarget = not any and self.target or nil
+        self.ownedTarget = any and self.target or nil
+        if not self.target then traffic.comms.cues.refuse:play() end
     end
     self.hostileHeld = hostile
     if weapon and not self.weaponHeld then
-        self.secondary = rules.cycleWeapon(self.catalog.weapons, self:weaponState(pilot, stats, class).weapons, self.secondary)
+        self.secondary = rules.cycleWeapon(self.catalog.weapons, self:weaponState(pilot, stats, class).weapons, self.secondary,
+            scene:keyDown(Key.LeftAlt))
     end
     self.targetHeld, self.weaponHeld = target, weapon
 end
 
-function CombatPanel:step(frame, traffic, condition, inhibited)
+-- boost: the ship's sensor outfits (ModType 24).
+function CombatPanel:step(frame, traffic, condition, inhibited, boost)
     if self.alertState.epoch ~= traffic.epoch then
         self.alertState = { epoch = traffic.epoch }
+    end
+    self.blink = rules.radarBlink(frame)
+    -- WP6.33: the original draws the radar every 15 steps, and each draw may be static instead.
+    if self.sensors and frame % RadarStatic.period == 0 and traffic.system then
+        local fields = traffic.system.fields or traffic.system
+        local function random(n) return traffic.random(n) - 1 end
+        self:showStatic(RadarStatic.roll(fields.Interference, boost, random) and random(RadarStatic.count) or nil)
     end
     local hostile
     local counter = frame % DamageRules.counterPeriod

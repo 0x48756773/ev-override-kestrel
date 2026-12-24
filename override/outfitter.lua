@@ -71,7 +71,7 @@ function Outfitter.open(options)
     for key, value in pairs(options) do
         if key ~= "width" and key ~= "height" then view[key] = value end
     end
-    view.actions, view.scroll = {}, 0
+    view.actions, view.scroll, view.visit = {}, 0, {}
     view.font = ClassicDialog.font(10)
     view.smallFonts = { ClassicDialog.font(10), ClassicDialog.font(9), ClassicDialog.font(8) }
     view.chrome = Canvas(Size(view.width, view.height))
@@ -97,7 +97,8 @@ function Outfitter.open(options)
 end
 
 function Outfitter.context(view)
-    return { object = view.object, galaxy = view.galaxy, legal = view.legal, everything = view.everything }
+    return { object = view.object, galaxy = view.galaxy, legal = view.legal, everything = view.everything,
+        visit = view.visit }
 end
 
 -- The visible cell of an outfit, in dialog coordinates.
@@ -129,7 +130,9 @@ function Outfitter.refresh(view, saveNotice)
     canvas:drawRect(Rect(0, 0, view.width - 1, view.height - 1))
 
     -- The grid: cell lines, names, owned counts and the selection frame.
-    ItemGrid.draw(view.grid, canvas, view.selected, view.smallFonts, function(id) return pilot.outfits[id] end, view.onDisplay)
+    ItemGrid.draw(view.grid, canvas, view.selected, view.smallFonts, function(id)
+        return OutfitRules.shownCount(rules.outfits[id], pilot.outfits[id])
+    end, view.onDisplay)
 
     canvas.font = view.font
     canvas.penColor = white

@@ -4,6 +4,7 @@
 -- and beams carry their owner, can hit the player, and pass over the owner's friends (otherShotSkips).
 -- WP4.1d: jamming, the cloak and decoys in guidance, missiles turning on their shooter (owner -1 after),
 -- smoke puffs, and fighter bays (Guidance 99), which launch a ship through FlightAI.
+-- WP6.33: shots burst on the system's asteroids (FlightAsteroids), and missiles are decoyed by them.
 FlightWeapons = { maxShots = 128, maxBeams = 8, source = "player" }
 FlightWeapons.__index = FlightWeapons
 
@@ -37,7 +38,7 @@ function FlightWeapons.loadWeapons()
 end
 
 -- options: traffic, pilot, body, outfits (the OutfitRules catalog), makeSprite, width (the flight view),
--- height, ship() -> class, stats, sprite.
+-- height, ship() -> class, stats, sprite, asteroidLayer and podLayer (below the ships).
 function FlightWeapons.new(options)
     local self = setmetatable({
         options = options, weapons = FlightWeapons.loadWeapons(), sprites = {}, cues = {},
@@ -47,6 +48,8 @@ function FlightWeapons.new(options)
     }, FlightWeapons)
     -- WeaponRules draws 0 .. n - 1; traffic draws 1 .. n.
     self.random = function(n) return options.traffic.random(n) - 1 end
+    self.asteroids = FlightAsteroids.new({ layer = options.asteroidLayer, makeSprite = options.makeSprite, random = self.random })
+    self.pods = FlightJettison.new({ layer = options.podLayer, makeSprite = options.makeSprite, random = self.random })
     local base = Canvas(Size(1, 1))
     self.layer = SceneEntity(base)
     self.layer.anchorPoint = AxisOrigin.TopLeft
@@ -318,16 +321,18 @@ function FlightWeapons:playerTarget()
 end
 
 -- source: the shooter (a traffic ship), or the player when nil. intended: the shot's target was the ship.
-function FlightWeapons:hit(ship, mass, energy, impact, x, y, source, intended)
+-- cantDestroy: a raider's shot (goal 13), which stops at a disabled ship. blast: the AI doesn't react to one.
+function FlightWeapons:hit(ship, mass, energy, impact, x, y, source, intended, cantDestroy, blast)
     local damage = self.options.traffic.damage
     self.struck = ship
     damage:hit(source or FlightWeapons.source, ship.isPlayer and self.options.pilot or ship, mass, energy,
-        { impact = impact, sourceX = x, sourceY = y, provoke = true, intended = intended == true })
+        { impact = impact, sourceX = x, sourceY = y, provoke = not blast, intended = intended == true,
+            cantDestroy = cantDestroy })
 end
 
 -- A blast (flak, or an impact with BlastRadius): full damage in the square, the hit ship excepted.
--- The player is caught unless the weapon has Flags 0x0100.
-function FlightWeapons:blast(weapon, x, y, except, owner)
+-- The player is caught unless the weapon has Flags 0x0100. The flags are the original's (CODE 1 +0x0B944, +0x1F0EE).
+function FlightWeapons:blast(weapon, x, y, except, owner, cantDestroy)
     if weapon.blastRadius <= 0 then return end
     self.totals.blasts = self.totals.blasts + 1
     local traffic = self.options.traffic
@@ -337,7 +342,7 @@ function FlightWeapons:blast(weapon, x, y, except, owner)
         if ship ~= except and not ship.removed then
             local sx, sy = position(ship.body)
             if WeaponRules.blastHits(weapon, sx - x, sy - y, ship == owner, owner == nil) then
-                self:hit(ship, weapon.massDamage, weapon.energyDamage, weapon.impact, x, y, owner)
+                self:hit(ship, weapon.massDamage, weapon.energyDamage, weapon.impact, x, y, owner, false, cantDestroy, true)
             end
         end
     end
@@ -345,7 +350,7 @@ function FlightWeapons:blast(weapon, x, y, except, owner)
     if owner then
         local player = self:playerTarget()
         if except ~= player and self:playerPresent() and WeaponRules.blastHits(weapon, px - x, py - y, false, false) then
-            self:hit(player, weapon.massDamage, weapon.energyDamage, weapon.impact, x, y, owner)
+            self:hit(player, weapon.massDamage, weapon.energyDamage, weapon.impact, x, y, owner, false, cantDestroy, true)
         end
     elseif WeaponRules.blastHits(weapon, px - x, py - y, true, true) then
         -- Not credited as a player hit: the player's own blast raises no legal event.
@@ -425,7 +430,7 @@ function FlightWeapons:stepShots()
             local p = targetPoint(s.target)
             if p then return p.x, p.y end
         end,
-        asteroids = self.asteroids or {}, -- Port: no asteroids in flight yet.
+        asteroids = self.asteroids.list,
         shots = ordered,
         decoyPoint = function(s) return self:decoyPoint(s) end,
     }
@@ -439,7 +444,7 @@ function FlightWeapons:stepShots()
             local ending = WeaponRules.endOfLife(weapon)
             if ending == "flak" then
                 self:impact(weapon, shot.x, shot.y)
-                self:blast(weapon, shot.x, shot.y, nil, shot.owner)
+                self:blast(weapon, shot.x, shot.y, nil, shot.owner, shot.cantDestroy)
             elseif ending == "explode" then
                 self:impact(weapon, shot.x, shot.y)
             end
@@ -452,9 +457,18 @@ function FlightWeapons:stepShots()
                 self:impact(weapon, shot.x, shot.y)
                 local mass, energy = WeaponRules.hitDamage(shot)
                 local wasDisabled = ship.condition and ship.condition.disabled
-                self:hit(ship, mass, energy, weapon.impact, shot.x, shot.y, shot.owner, ship == shot.target)
+                -- A shot that strikes the player ends the cloak (PowerPC 0x10062960). Beams and blasts don't.
+                if ship.isPlayer and self.onPlayerShot then self.onPlayerShot() end
+                self:hit(ship, mass, energy, weapon.impact, shot.x, shot.y, shot.owner, ship == shot.target,
+                    shot.cantDestroy)
                 self:afterShotHit(ship, wasDisabled, shot.owner)
-                self:blast(weapon, shot.x, shot.y, ship, shot.owner)
+                self:blast(weapon, shot.x, shot.y, ship, shot.owner, shot.cantDestroy)
+                self:removeShot(index)
+            elseif self.asteroids:hit(shot, shot.sprite and shot.sprite.frameWidth or 0, shot.sprite and shot.sprite.frameHeight or 0) then
+                -- WP6.33 (PowerPC 0x1006AA7C): the shot shows its explosion and is gone. Its blast hurts no one, and
+                -- nothing breaks an asteroid.
+                self.totals.asteroidHits = (self.totals.asteroidHits or 0) + 1
+                self:impact(weapon, shot.x, shot.y)
                 self:removeShot(index)
             end
         end
@@ -712,6 +726,8 @@ function FlightWeapons:refreshArt()
         self.layer:addChildEntity(item.entity)
     end
     self.sprites = {}
+    self.asteroids:refreshArt()
+    self.pods:refreshArt()
     for _, shot in ipairs(self.shots) do if shot.entity then swap(shot, shot.sprite.id) end end
     for _, effect in ipairs(self.effects) do swap(effect, effect.sprite.id) end
     for _, pool in pairs(self.effectPool or {}) do
@@ -725,6 +741,8 @@ function FlightWeapons:refreshArt()
 end
 
 function FlightWeapons:clear()
+    self.asteroids:clear()
+    self.pods:clear()
     for index = #self.shots, 1, -1 do self:removeShot(index) end
     for _, puff in ipairs(self.puffs) do self:releasePuff(puff) end
     for _, effect in ipairs(self.effects) do
@@ -755,9 +773,12 @@ function FlightWeapons:step(primary, secondary, target, secondaryId, jumping, di
         self.epoch, self.system = traffic.epoch, traffic.system.id
         local fields = traffic.system.fields or traffic.system
         self.interference = fields.Interference or 0
+        self.asteroids:enter(fields.Asteroids, self.options.body.motion, self.options.width, self.options.height)
     end
     if traffic.paused then return end
     self.counter = self.counter + 1
+    self.asteroids:step(self.counter, self.options.body.motion, self.options.width, self.options.height)
+    self.pods:step()
     for id, timer in pairs(self.reload) do self.reload[id] = WeaponRules.tickReload(timer) end
     local state = self:state()
     local firing = {}
@@ -785,6 +806,8 @@ function FlightWeapons:render(camera)
     local function place(entity, sprite, x, y)
         entity.position = Point(w / 2 + x - camera.x - sprite.frameWidth / 2, h / 2 + y - camera.y - sprite.frameHeight / 2)
     end
+    self.asteroids:render(camera, w, h)
+    self.pods:render(camera, w, h)
     for _, shot in ipairs(self.shots) do
         if shot.entity then
             local frames = shot.sprite.frameCount

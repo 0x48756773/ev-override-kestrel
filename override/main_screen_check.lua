@@ -187,6 +187,40 @@ function MainScreenCheck.new(c)
         waitFor(function() return c.mods() end, "the Mods button to open the Mod Manager")
         request("mods-button-close", nil, nil, "key Escape")
         waitFor(function() return not c.mods() and ready() and not button.hidden end, "the Mod Manager to close")
+        -- Check for Updates: waiting, the latest version, a newer one, and no answer. The check answers for GitHub.
+        local updates = c.updates
+        local function updatesSay(text)
+            local view = c.updateDialog()
+            return view and table.concat(view.lines, " "):find(text, 1, true) and view
+        end
+        local function clickUpdates(name, which)
+            local view = c.updateDialog()
+            local item = assert(view.buttons[which], "No " .. which .. " button")
+            request(name, view.x + item.position.x + item.size.width / 2, view.y + item.position.y + item.size.height / 2)
+        end
+        button = MainScreen.current.updatesButton
+        request("updates-button", button.position.x + button.size.width / 2, button.position.y + button.size.height / 2)
+        waitFor(function() return updatesSay("Checking for updates") end, "Check for Updates")
+        assert(updates.started == 1 and not c.updateDialog().download, "The update check did not start once")
+        updates.state, updates.reply = 2, '[{"tag_name":"v' .. CrashReport.portVersion .. '"}]'
+        waitFor(function() return updatesSay("You have the latest version") end, "the latest version")
+        request("updates-latest", nil, nil, "key Escape")
+        waitFor(function() return not c.updateDialog() and ready() end, "Check for Updates to close")
+        updates.reply = '[{"tag_name":"v99.0.0"}]'
+        request("updates", nil, nil, "key U")
+        waitFor(function() return updatesSay("Version 99.0.0 is available") end, "the newer version")
+        request("updates-capture", nil, nil, "clicks 0")
+        clickUpdates("updates-no-browser", "download")
+        waitFor(function() return updatesSay("could not be opened") end, "the page's address")
+        clickUpdates("updates-close", "close")
+        waitFor(function() return not c.updateDialog() and ready() end, "the address to close")
+        updates.state, updates.reply = 3, ""
+        request("updates-failed", nil, nil, "key U")
+        waitFor(function() return updatesSay("could not check") end, "the failed check")
+        clickUpdates("updates-download", "download")
+        waitFor(function() return updates.opened == 2 and not c.updateDialog() and ready() end, "the download page")
+        assert(updates.started == 3, "The update check started " .. updates.started .. " times")
+        print("MAIN_SCREEN_UPDATES_OK the latest version, a newer one, no answer and no browser")
         request("mods", nil, nil, "key M")
         waitFor(function() return c.mods() end, "the Mod Manager")
         -- WP6.4f: run.ps1 made three plug-ins, of which Alpha and Beta clash. The M isn't typed into the search. Space

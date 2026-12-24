@@ -1,15 +1,26 @@
 -- WP6.3: the player's cloaking device. The cloak key: CODE 1 +0x25952 (PowerPC 0x10027830). On: CODE 1
 -- +0x2E3F4 (PowerPC 0x1005D3C4). Off: +0x2E4FE (0x1005D52C). The flag the AI reads is pilot.playerCloaked
--- (A5+0x3312B in the original; ai.md). What else ends the cloak is wired in main.lua: a hit on the player
--- (the shot-hit routine, CODE 1 +0x0AA30), the start of a jump (+0x22764, +0x227EE) and dying (+0x23E64).
+-- (A5+0x3312B in the original; ai.md). What else ends the cloak is wired in main.lua: a shot that
+-- strikes the player, not a beam or a blast (the shot-hit routine, CODE 1 +0x0AA30), the start of a jump (+0x22764, +0x227EE) and dying (+0x23E64).
 -- While cloaked the player can't fire (FlightWeapons) or land (main.lua's landing refusal).
-FlightCloak = { interval = 8, fadeFrames = 12, landingRefusal = "Disengage cloaking device first." }
+FlightCloak = { interval = 8, landingRefusal = "Disengage cloaking device first." }
+-- The whole screen's colours while cloaked, by the outfit's ModVal: each becomes its own lightness in this hue
+-- (PowerPC 0x100706B4, 0x1007093C). 7, and anything unknown, is a grey of half the brightness.
+FlightCloak.hues = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 0, 1, 1 }, { 1, 0, 1 }, { 1, 1, 0 }, { 0.5, 0.5, 0.5 } }
 FlightCloak.__index = FlightCloak
 
 function FlightCloak.new(pilot, sync, loadCue)
     pilot.playerCloaked = false
-    return setmetatable({ pilot = pilot, sync = sync, on = loadCue(341), off = loadCue(340), refuse = loadCue(153),
-        opacity = 1 }, FlightCloak)
+    return setmetatable({ pilot = pilot, sync = sync, on = loadCue(341), off = loadCue(340), refuse = loadCue(153) },
+        FlightCloak)
+end
+
+-- Colours the screen for this outfit, or puts it back without one. An engine from before WP6.37 can't.
+function FlightCloak.tint(hue)
+    if not Renderer or not Renderer.setScreenTint then return false end
+    local color = hue and (FlightCloak.hues[hue] or FlightCloak.hues[7])
+    if color then Renderer.setScreenTint(color[1], color[2], color[3]) else Renderer.setScreenTint(0, 0, 0) end
+    return true
 end
 
 function FlightCloak:stop()
@@ -51,9 +62,7 @@ function FlightCloak:step(ship, frame, hue, down, jumping)
             pilot.fuel = math.max(0, pilot.fuel - 1)
         end
     end
-    -- Port choice: the original swaps the screen's colour table for the outfit's hue; the port fades the
-    -- player's ship instead (PORT-PLAN WP6.3).
-    local change = 1 / FlightCloak.fadeFrames
-    self.opacity = pilot.playerCloaked and math.max(0, self.opacity - change) or math.min(1, self.opacity + change)
-    ship.alpha = self.opacity
+    -- The original swaps the screen's colour table at once, and draws the ship as ever (WP6.37).
+    self.tinted = pilot.playerCloaked and (hue or 7) or nil
+    ship.alpha = not FlightCloak.tint(self.tinted) and pilot.playerCloaked and 0.35 or 1
 end

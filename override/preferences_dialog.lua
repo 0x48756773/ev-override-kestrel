@@ -1,7 +1,7 @@
 -- Preferences (F10, or P on the Main Screen). WP6.30: the port's own page in four tabs, in place of DLOG 4001 and 4002, whose
 -- labels are a picture with room for no more settings and which show Mac controls the port has no use for. Changes are
 -- made to a draft: OK keeps them and Cancel drops them, whichever tab is showing.
-PreferencesDialog = { width = 660, height = 440, tab = "keys" }
+PreferencesDialog = { width = 660, height = 464, tab = "keys" }
 
 local panelInk, edge, line = Color(34, 34, 34, 255), Color(104, 104, 104, 255), Color(68, 68, 68, 255)
 local ink, muted, heading = Color(228, 228, 228, 255), Color(140, 140, 140, 255), Color(0, 200, 0, 255)
@@ -12,12 +12,14 @@ local tabs = { { "keys", "Keys" }, { "controller", "Controller" }, { "game", "Ga
 -- The keys and the controller's buttons share one arrangement: three columns, then the planet targets along the bottom.
 local columns = {
     { { "Flight", { "thrust", "Accelerate" }, { "reverse", "Reverse" }, { "turnLeft", "Turn Left" }, { "turnRight", "Turn Right" },
-        { "afterburner", "Afterburner" }, { "nextDestination", "Hyper Select" }, { "jump", "Jump" }, { "land", "Land" },
-        { "map", "Map" }, { "cloak", "Cloak" } } },
-    { { "Weapons", { "primaryFire", "Fire Primary" }, { "secondaryFire", "Fire Secondary" }, { "secondary", "Next Secondary" },
-        { "target", "Next Target" }, { "hostileTarget", "Target Hostile" } },
+        { "afterburner", "Afterburner" }, { "faceTarget", "Face Target" }, { "land", "Land" }, { "cloak", "Cloak" } },
       { "Escorts", { "escortRetarget", "Retarget" }, { "escortRecall", "Recall" }, { "escortHold", "Hold Position" } } },
-    { { "Ship", { "hail", "Hail" }, { "board", "Board" }, { "eject", "Eject (Ctrl +)" }, { "playerInfo", "Player Info" },
+    { { "Weapons", { "primaryFire", "Fire Primary" }, { "secondaryFire", "Fire Secondary" }, { "secondary", "Next Secondary" },
+        { "weaponSafety", "Weapon Safety" }, { "target", "Next Target" }, { "hostileTarget", "Target Hostile" } },
+      { "Navigation", { "nextDestination", "Hyper Select" }, { "hyperMode", "Hyper Mode" }, { "navOff", "Nav Off" }, { "jump", "Jump" },
+        { "map", "Map" } } },
+    { { "Ship", { "hail", "Hail" }, { "board", "Board" }, { "eject", "Eject (Ctrl +)" }, { "jettison", "Jettison (Shift +)" },
+        { "selfDestruct", "Destruct (Shift +)" }, { "playerInfo", "Player Info" },
         { "missionInfo", "Mission Info" }, { "pause", "Pause / Info" }, { "launch", "Acknowledge" },
         { "leaveFlight", "Leave Flight" } } },
 }
@@ -114,12 +116,12 @@ local function preferencesDialog(ui)
             local x, y = 20 + (i - 1) * 210, 48
             for _, group in ipairs(groups) do
                 label(group[1], x, y, 200, heading)
-                for j = 2, #group do row(group[j][1], group[j][2], x, y + (j - 1) * 24, 96) end
-                y = y + #group * 24 + 10
+                for j = 2, #group do row(group[j][1], group[j][2], x, y + (j - 1) * 23, 96) end
+                y = y + #group * 23 + 8
             end
         end
-        label("Planet Targets", 20, 326, 96, heading)
-        for i = 1, 4 do row("stellar" .. i, tostring(i), 116 + math.floor((i - 1) * 404 / 3 + 0.5), 326, 16) end
+        label("Planet Targets", 20, 358, 96, heading)
+        for i = 1, 4 do row("stellar" .. i, tostring(i), 116 + math.floor((i - 1) * 404 / 3 + 0.5), 358, 16) end
     end
 
     local pages = {}
@@ -137,10 +139,10 @@ local function preferencesDialog(ui)
                     draw()
                 end)
             end)
-        label("Controller", 20, 358, 96, heading)
-        choice("pad", 116, 357, 52, onOff, function() return pad.enabled end, function(on) release(); pad.enabled = on end)
-        label("Left Stick", 240, 358, 64)
-        choice("steer", 306, 357, 116, { { "turn", "Turns the ship" }, { "point", "Points the ship" } },
+        label("Controller", 20, 387, 96, heading)
+        choice("pad", 116, 386, 52, onOff, function() return pad.enabled end, function(on) release(); pad.enabled = on end)
+        label("Left Stick", 240, 387, 64)
+        choice("steer", 306, 386, 116, { { "turn", "Turns the ship" }, { "point", "Points the ship" } },
             function() return pad.steer end, function(steer) release(); pad.steer = steer end)
         view.hint = function()
             if view.selected then return "Press a button on the controller. Delete clears it; Escape keeps it." end
@@ -149,7 +151,7 @@ local function preferencesDialog(ui)
             end
             return "No controller connected."
         end
-        ClassicDialog.textButton(view.layer, { x = 544, y = 357, width = 96, height = 22 }, "Defaults", font, function()
+        ClassicDialog.textButton(view.layer, { x = 544, y = 386, width = 96, height = 22 }, "Defaults", font, function()
             release()
             pad.buttons = Controller.defaults(Preferences.controls).buttons
             draw()
@@ -166,7 +168,7 @@ local function preferencesDialog(ui)
         label("Extra Flight Controls", 24, 119, 150)
         choice("flightExtras", 180, 118, 64, onOff, function() return fixed() or ui.draft.flightExtras end,
             function(on) ui.draft.flightExtras = on end, function() return not fixed() end)
-        label("Target Hostile, Pause / Info and F12 screenshots. Always on with Bugs fixed.", 180, 142, 440, muted, nil, small)
+        label("Target Hostile steps through them all; Pause / Info; F12 screenshots. Always on with Bugs fixed.", 180, 142, 470, muted, nil, small)
         switch("mouseSelect", "Click to Target", nil, 180, 180)
         label("Click a ship or planet in flight to target it.", 180, 204, 440, muted, nil, small)
         -- 50% to 225%, a pixel for each, as in DLOG 4002.
@@ -259,7 +261,7 @@ local function preferencesDialog(ui)
         canvas, painters = Canvas(Size(view.width, view.height)), {}
         view.itemFrames, view.hint = {}, nil
         view.layer = ClassicDialog.position(SceneEntity(canvas), view.left, view.top)
-        paint(function(fill) fill(line, 1, 36, view.width - 2, 1); fill(line, 1, 392, view.width - 2, 1) end)
+        paint(function(fill) fill(line, 1, 36, view.width - 2, 1); fill(line, 1, 416, view.width - 2, 1) end)
         for i, tab in ipairs(tabs) do
             local frame = { x = 12 + (i - 1) * 124, y = 6, width = 120, height = 30 }
             paint(function(fill)
@@ -272,10 +274,10 @@ local function preferencesDialog(ui)
         pages[view.tab]()
         paint(function()
             local text = view.message or view.hint and view.hint()
-            if text then write(text, { x = 20, y = 406, width = 420, height = 20 }, view.message and errorInk or muted, nil, small) end
+            if text then write(text, { x = 20, y = 430, width = 420, height = 20 }, view.message and errorInk or muted, nil, small) end
         end)
-        view.itemFrames.cancel = { x = 468, y = 404, width = 80, height = 24 }
-        view.itemFrames.ok = { x = 560, y = 404, width = 80, height = 24 }
+        view.itemFrames.cancel = { x = 468, y = 428, width = 80, height = 24 }
+        view.itemFrames.ok = { x = 560, y = 428, width = 80, height = 24 }
         ClassicDialog.textButton(view.layer, view.itemFrames.cancel, "Cancel", font, function() finish(false) end)
         ClassicDialog.textButton(view.layer, view.itemFrames.ok, "OK", font, function() finish(true) end)
         draw()

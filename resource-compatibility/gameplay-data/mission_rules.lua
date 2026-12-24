@@ -13,6 +13,7 @@ MissionRules = {
     standardCargo = 1000,
     maxCredits = 0x7fffffff,
     noRoom = "You don't have enough cargo space for this mission.",
+    slots = 8, full = "You’re already on %d missions - you’ll have to abort or finish one before you can accept another.",
 }
 MissionRules.__index = MissionRules
 
@@ -476,6 +477,17 @@ function MissionRules:carriedTons(instance)
     return details.cargoProgress
 end
 
+-- The STR# 4001 and 4002 index of a mission's cargo while it is on board, or nil. Orders and messages weigh nothing.
+function MissionRules:cargoAboard(instance)
+    local details = instance.details
+    local kind = instance.status == "active" and details and details.cargoTypeId
+    if not kind or kind < 0 then return nil end
+    if details.cargoRequired and details.cargoRequired > 0 then return self:carriedTons(instance) > 0 and kind or nil end
+    local fields, visited = self.missions[instance.mission].fields, details.travelId and details.travelVisited
+    if fields.DropoffMode == 0 and visited or fields.PickupMode == 1 and not visited then return nil end
+    return fields.PickupMode ~= 2 and kind or nil
+end
+
 function MissionRules:cargoTons(pilot)
     local tons = 0
     for _, instance in pairs(pilot.tracker.instances) do
@@ -536,8 +548,10 @@ end
 -- Accepts an offer. capacity: the ship's hold. Returns the instance ID and the texts to show, or nil and a refusal.
 function MissionRules:accept(offer, pilot, capacity, bypassAvailability, random)
     local fields = offer.mission.fields
-    -- 0x1004A570 checks the eight active slots when the player accepts, after the offer has been shown.
-    if fields.AvailLoc == MissionRules.locations.ship and not bypassAvailability and #self:active(pilot) >= 8 then return nil end
+    -- The original has eight mission slots. 0x1004A570 looks at them when the player accepts a ship's offer, after it
+    -- has been shown, and 0x10047814 at the mission computer.
+    local active = #self:active(pilot)
+    if not bypassAvailability and active >= MissionRules.slots then return nil, MissionRules.full:format(active) end
     local loadsNow = fields.PickupMode == 0 and offer.cargoQuantity or 0
     if loadsNow > CommodityTrade.missionFreeHold(pilot, capacity) then return nil, MissionRules.noRoom end
     local details = {
@@ -669,6 +683,7 @@ function MissionRules:arrive(pilot, object, capacity, present)
 end
 
 -- 0x10027830 loads PickupMode 2 cargo once. A second ship can still contribute its own boarding credit.
+-- Returns true, the texts and the name of the cargo that came aboard, or nil and a refusal.
 function MissionRules:boardCargo(pilot, instanceId, capacity)
     local view = self:instanceView(pilot, instanceId)
     if not view or view.status ~= "active" then return true end
@@ -676,14 +691,16 @@ function MissionRules:boardCargo(pilot, instanceId, capacity)
     local progress = pilot.tracker.instances[instanceId].shipProgress
     if fields.PickupMode ~= 2 or progress.boarded > 0 then return true end
     local required = details.cargoRequired - details.cargoProgress
+    local cargo
     if required > 0 then
         if required > CommodityTrade.missionFreeHold(pilot, capacity) then return nil, MissionRules.noRoom end
         assert(pilot.tracker:setCargoProgress(instanceId, details.cargoRequired))
+        cargo = self.cargoNames[(details.cargoTypeId or -1) + 1]
     end
     self:refreshCargo(pilot)
     local texts = {}
     self:addText(texts, view, "LoadCargText", pilot)
-    return true, texts
+    return true, texts, cargo
 end
 
 -- 0x10051C90 retires one-shot encounters after their ships appear without a landing or payout.
